@@ -1,32 +1,30 @@
-'''
-Copyright (c) 2024 TOYOTA MOTOR CORPORATION
-All rights reserved.
-Redistribution and use in source and binary forms, with or without
-modification, are permitted (subject to the limitations in the disclaimer
-below) provided that the following conditions are met:
-* Redistributions of source code must retain the above copyright notice, this
-  list of conditions and the following disclaimer.
-* Redistributions in binary form must reproduce the above copyright notice,
-  this list of conditions and the following disclaimer in the documentation
-  and/or other materials provided with the distribution.
-* Neither the name of the copyright holder nor the names of its contributors may be used
-  to endorse or promote products derived from this software without specific
-  prior written permission.
-NO EXPRESS OR IMPLIED LICENSES TO ANY PARTY'S PATENT RIGHTS ARE GRANTED BY THIS
-LICENSE. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
-THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
-LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
-CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
-GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
-HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
-LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
-OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
-DAMAGE.
-'''
 #! /usr/bin/env python3
-u"""Bumper behavior generation node"""
+# Copyright (c) 2024 TOYOTA MOTOR CORPORATION
+# All rights reserved.
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted (subject to the limitations in the disclaimer
+# below) provided that the following conditions are met:
+# * Redistributions of source code must retain the above copyright notice, this
+#   list of conditions and the following disclaimer.
+# * Redistributions in binary form must reproduce the above copyright notice,
+#   this list of conditions and the following disclaimer in the documentation
+#   and/or other materials provided with the distribution.
+# * Neither the name of the copyright holder nor the names of its contributors may be used
+#   to endorse or promote products derived from this software without specific
+#   prior written permission.
+# NO EXPRESS OR IMPLIED LICENSES TO ANY PARTY'S PATENT RIGHTS ARE GRANTED BY THIS
+# LICENSE. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+# "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+# THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+# LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+# CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+# GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+# HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+# LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+# OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
+# DAMAGE.
+u"""Bumper Behavior Generation Node"""
 import threading
 
 from controller_manager_msgs.srv import SwitchController
@@ -44,7 +42,7 @@ _BEST_EFFORT = 1
 _STATE_WATCH_RATE = 1
 _DEFAULT_ENABLE_EMERGENCY_STOP = True
 
-# Controller list that you want to control with a bumper switch
+# List of controllers to be controlled by bumper switch
 _TARGET_CONTROLLER_LIST = [
     'omni_base_controller',
     'head_trajectory_controller',
@@ -54,7 +52,7 @@ _TARGET_CONTROLLER_LIST = [
 
 
 class HsrbBumperStopNode(HsrbBumperBase):
-    u"""Class to provide bumper behavior"""
+    u"""Class providing bumper behavior"""
 
     def __init__(self, node):
         self._node = node
@@ -62,12 +60,12 @@ class HsrbBumperStopNode(HsrbBumperBase):
         self._callback_group = ReentrantCallbackGroup()
         self._lock = threading.Lock()
 
-        # Was the bumper pushed?
-        # If you push it even once, it will be true and it will not be cleared until the RESET service is called.
+        # Bumper pressed or not
+        # Once pressed, it becomes True and remains until reset service is called
         self._is_bumper_on = False
-        # Did the controller stop?
+        # Controller stopped or not
         self._is_stop_controller = False
-        # Starting flag of controller service
+        # Controller service activation flag
         self._is_controller_service = False
 
         self._enable_emergency_stop = bumper_utils.get_parameter(
@@ -104,10 +102,10 @@ class HsrbBumperStopNode(HsrbBumperBase):
             1, callback_group=self._callback_group)
 
     def _front_bumper_callback(self, front_bumper_on):
-        u"""Callback to get ON and OFF of front bumper
+        u"""Callback to acquire the On, Off state of the Fr bumper
 
         Args:
-          front_bumper_on (Bool): Front bumper condition
+          front_bumper_on(Bool): State of Fr bumper
         """
         if self._enable_emergency_stop:
             is_stop = self._is_stop_controller
@@ -118,10 +116,10 @@ class HsrbBumperStopNode(HsrbBumperBase):
                 self._is_stop_controller = is_stop
 
     def _rear_bumper_callback(self, rear_bumper_on):
-        u"""Callback to get ON and OFF of rear bumper
+        u"""Callback to acquire the On, Off state of the Rr bumper
 
         Args:
-          rear_bumper_on (Bool): Rear bumper condition
+          rear_bumper_on(Bool): State of Rr bumper
         """
         if self._enable_emergency_stop:
             is_stop = self._is_stop_controller
@@ -155,7 +153,7 @@ class HsrbBumperStopNode(HsrbBumperBase):
         return res.ok
 
     def _stop_controller(self):
-        u"""Throw Stop service to Controller_manager"""
+        u"""Send Stop service to controller manager"""
         is_ok = self._send_controller_req(
             [], self._stop_target_controller_list, _BEST_EFFORT)
 
@@ -169,7 +167,7 @@ class HsrbBumperStopNode(HsrbBumperBase):
             return False
 
     def _reset(self, req, response):
-        u"""Callback of service that starts the controller"""
+        u"""Callback for the service to start the controller"""
         is_ok = self._send_controller_req(
             self._reset_target_controller_list, [], _BEST_EFFORT)
 
@@ -205,7 +203,7 @@ class HsrbBumperStopNode(HsrbBumperBase):
             return DiagnosticStatus.ERROR, message
 
     def run(self):
-        u"""Execute the target bumper detection mode"""
+        u"""Execute the detection mode of the target bumper"""
         rate = self._node.create_rate(_STATE_WATCH_RATE)
         while rclpy.ok():
             diagnostic_status, message = self._get_status()

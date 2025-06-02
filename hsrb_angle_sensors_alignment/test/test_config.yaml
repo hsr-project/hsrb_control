@@ -1,0 +1,22 @@
+/hsrb/angle_sensors_alignment:
+  ros__parameters:
+    alignment_joint1 :
+      motor_id: 1
+      default_drive_mode: 5
+      need_alignment: True
+      alignment_pos: 1.0
+    alignment_joint2 :
+      motor_id: 2
+      default_drive_mode: 3
+      alignment_drive_mode: 2
+      need_alignment: True
+      alignment_pos: -10.0
+    non_alignment_joint:
+      motor_id: 3
+      default_drive_mode: 8
+      need_alignment: False
+      alignment_pos: 0.0
+    joints:
+      - alignment_joint1
+      - alignment_joint2
+      - non_alignment_joint

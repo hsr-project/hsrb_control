@@ -25,7 +25,7 @@ LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
 OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGE.
 */
-/// @brief Test mock
+/// @brief Mock for testing
 #ifndef HSRB_ROBOT_HARDWARE_TEST_MOCKS_HPP_
 #define HSRB_ROBOT_HARDWARE_TEST_MOCKS_HPP_
 
@@ -36,15 +36,15 @@ DAMAGE.
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <hsrb_servomotor_protocol/exxx_network.hpp>
-#include <hsrb_servomotor_protocol/exxx_protocol.hpp>
+#include <tmc_exxx_servo_motor_protocol/exxx_network.hpp>
+#include <tmc_exxx_servo_motor_protocol/exxx_protocol.hpp>
 
 #include "../src/hsrb_robot_hardware/hsrb_hw.cpp"  // NOLINT
 
 namespace hsrb_robot_hardware {
 
-// Network mock
-class MockNetwork : public hsrb_servomotor_protocol::INetwork {
+// Mock of Network
+class MockNetwork : public tmc_exxx_servo_motor_protocol::INetwork {
  public:
   MockNetwork() {}
 
@@ -70,11 +70,11 @@ class MockNetworkError : public MockNetwork {
   }
 };
 
-// Protocol mock
-class MockProtocol : public hsrb_servomotor_protocol::IDynamixelishProtocol {
+// Mock of Protocol
+class MockProtocol : public tmc_exxx_servo_motor_protocol::IDynamixelishProtocol {
  public:
   MockProtocol() : network(nullptr) {}
-  explicit MockProtocol(const hsrb_servomotor_protocol::INetwork::Ptr& _network) : network(_network) {}
+  explicit MockProtocol(const tmc_exxx_servo_motor_protocol::INetwork::Ptr& _network) : network(_network) {}
 
   MOCK_METHOD3(ReadInt8, boost::system::error_code(uint8_t, uint16_t, int8_t&));
   MOCK_METHOD3(ReadInt16, boost::system::error_code(uint8_t, uint16_t, int16_t&));
@@ -104,13 +104,13 @@ class MockProtocol : public hsrb_servomotor_protocol::IDynamixelishProtocol {
   MOCK_METHOD3(ReadHash, boost::system::error_code(uint8_t, std::vector<uint8_t>&, std::vector<uint8_t>&));
   MOCK_METHOD1(SyncParam, boost::system::error_code(uint8_t));
 
-  // It's for testing and do it easily with Public
-  hsrb_servomotor_protocol::INetwork::Ptr network;
+  // It's for testing, so make it public and easy
+  tmc_exxx_servo_motor_protocol::INetwork::Ptr network;
 };
 
 class MockProtocolReadHashError : public MockProtocol {
  public:
-  explicit MockProtocolReadHashError(const hsrb_servomotor_protocol::INetwork::Ptr& _network)
+  explicit MockProtocolReadHashError(const tmc_exxx_servo_motor_protocol::INetwork::Ptr& _network)
       : MockProtocol(_network) {}
 
   boost::system::error_code ReadHash(uint8_t id, std::vector<uint8_t>& control_table_hash_out,
@@ -121,28 +121,28 @@ class MockProtocolReadHashError : public MockProtocol {
 
 class MockProtocolReadHashSuccess : public MockProtocol {
  public:
-  explicit MockProtocolReadHashSuccess(const hsrb_servomotor_protocol::INetwork::Ptr& _network)
+  explicit MockProtocolReadHashSuccess(const tmc_exxx_servo_motor_protocol::INetwork::Ptr& _network)
       : MockProtocol(_network) {}
 
   boost::system::error_code ReadHash(uint8_t id, std::vector<uint8_t>& control_table_hash_out,
                                      std::vector<uint8_t>& firmware_hash_out) override {
-    // V1.0.0 hash value
+    // Hash value of v1.0.0
     control_table_hash_out = {142, 88, 226, 143, 51, 242, 57, 11, 85, 191, 50, 44, 192, 117, 109, 194};
     return boost::system::error_code(boost::system::errc::success, boost::system::system_category());
   }
 };
 
-// Communication mock
+// Mock of communication
 class JointCommunicationMock : public JointCommunication {
  public:
   JointCommunicationMock() = default;
   JointCommunicationMock(uint8_t _act_id,
-                         const std::shared_ptr<hsrb_servomotor_protocol::IDynamixelishProtocol>& _protocol,
-                         const std::shared_ptr<hsrb_servomotor_protocol::ControlTable>& table)
+                         const std::shared_ptr<tmc_exxx_servo_motor_protocol::IDynamixelishProtocol>& _protocol,
+                         const std::shared_ptr<tmc_exxx_servo_motor_protocol::ControlTable>& table)
       : JointCommunication(), act_id(_act_id), protocol(_protocol) {}
 
   uint8_t act_id;
-  std::shared_ptr<hsrb_servomotor_protocol::IDynamixelishProtocol> protocol;
+  std::shared_ptr<tmc_exxx_servo_motor_protocol::IDynamixelishProtocol> protocol;
 
   MOCK_METHOD0(ResetAlarm, void());
   MOCK_METHOD1(ResetDriveMode, void(uint8_t));
@@ -154,21 +154,25 @@ class JointCommunicationMock : public JointCommunication {
   MOCK_METHOD1(WriteCommandPosition, boost::system::error_code(double));
   MOCK_METHOD1(WriteCommandVelocity, boost::system::error_code(double));
   MOCK_METHOD1(SetDriveMode, boost::system::error_code(uint8_t));
+  MOCK_METHOD1(GetCommandName, std::string(const int));
 
   MOCK_METHOD1(ReadAlarm, boost::system::error_code(double&));
   MOCK_METHOD1(ReadSafetyAlarm, boost::system::error_code(double&));
+
+  MOCK_METHOD3(WriteControlTableItem, boost::system::error_code(const std::string&, double, bool));
+  MOCK_METHOD2(ReadControlTableItem, boost::system::error_code(const std::string&, double&));
 };
 
 class GripperCommunicationMock : public GripperCommunication {
  public:
   GripperCommunicationMock() = default;
   GripperCommunicationMock(uint8_t _act_id,
-                           const std::shared_ptr<hsrb_servomotor_protocol::IDynamixelishProtocol>& _protocol,
-                           const std::shared_ptr<hsrb_servomotor_protocol::ControlTable>& table)
+                           const std::shared_ptr<tmc_exxx_servo_motor_protocol::IDynamixelishProtocol>& _protocol,
+                           const std::shared_ptr<tmc_exxx_servo_motor_protocol::ControlTable>& table)
       : GripperCommunication(), act_id(_act_id), protocol(_protocol) {}
 
   uint8_t act_id;
-  std::shared_ptr<hsrb_servomotor_protocol::IDynamixelishProtocol> protocol;
+  std::shared_ptr<tmc_exxx_servo_motor_protocol::IDynamixelishProtocol> protocol;
 
   MOCK_METHOD1(Read, boost::system::error_code(GripperValues&));
   MOCK_METHOD1(WriteCommandPosition, boost::system::error_code(double));
@@ -176,9 +180,16 @@ class GripperCommunicationMock : public GripperCommunication {
   MOCK_METHOD1(WriteCommandEffort, boost::system::error_code(double));
   MOCK_METHOD1(WriteGraspingFlag, boost::system::error_code(bool));
   MOCK_METHOD1(SetDriveMode, boost::system::error_code(uint8_t));
+  MOCK_METHOD1(GetCommandName, std::string(const int));
+
+  MOCK_METHOD1(ReadAlarm, boost::system::error_code(double&));
+  MOCK_METHOD1(ReadSafetyAlarm, boost::system::error_code(double&));
+
+  MOCK_METHOD3(WriteControlTableItem, boost::system::error_code(const std::string&, double, bool));
+  MOCK_METHOD2(ReadControlTableItem, boost::system::error_code(const std::string&, double&));
 };
 
-// Joint mock
+// Mock of joints
 class ActiveJointMock : public ActiveJoint {
  public:
   ActiveJointMock(const JointCommunication::Ptr& _comm, const JointParameters& _params)
@@ -190,7 +201,7 @@ class ActiveJointMock : public ActiveJoint {
   MOCK_METHOD0(start, void());
   MOCK_METHOD0(stop, void());
   MOCK_METHOD0(read, void());
-  MOCK_METHOD0(write, void());
+  MOCK_METHOD1(write, void(const rclcpp::Duration&));
 };
 
 class GripperActiveJointMock : public GripperActiveJoint {
@@ -207,10 +218,10 @@ class GripperActiveJointMock : public GripperActiveJoint {
   MOCK_METHOD0(start, void());
   MOCK_METHOD0(stop, void());
   MOCK_METHOD0(read, void());
-  MOCK_METHOD0(write, void());
+  MOCK_METHOD1(write, void(const rclcpp::Duration&));
 };
 
-// HSRBHW test template
+// Template for testing HsrbHw
 template<class Network, class Protocol>
 class HsrbHwTestTarget : public HsrbHwBase<Network, Protocol,
                                            JointCommunicationMock, GripperCommunicationMock,

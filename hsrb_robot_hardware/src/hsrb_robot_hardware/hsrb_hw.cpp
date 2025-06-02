@@ -30,13 +30,14 @@ DAMAGE.
 #include <utility>
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
-#include <hsrb_servomotor_protocol/control_table.hpp>
+#include <tmc_exxx_servo_motor_protocol/control_table.hpp>
 #include <tmc_utils/parameters.hpp>
 
 namespace {
-const char* const kDefaultRS485Device = "/dev/ttyCTI2";
-const bool kDefaultUSB485 = false;
-const int32_t kDefaultNetworkTimeout = 2000000;
+// TODO(Masuda) 現在のparamはhsre ver2 mock用なので，機体がきちんと出来たらそちらに合わせる
+const char* const kDefaultRS485Device = "/dev/ttyUSB_SERVO";
+const bool kDefaultUSB485 = true;
+const int32_t kDefaultNetworkTimeout = 100000000;
 const int32_t kDefaultNetworkTick = 10000;
 }  // unnamed namespace
 
@@ -46,6 +47,7 @@ template<class Network, class Protocol, class JointComm, class GripperComm, clas
 CallbackReturn HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Gripper>::on_init(
     const hardware_interface::HardwareInfo& hardware_info) {
   auto nh = rclcpp::Node::make_shared("hsrb_hw");
+  nh_ = nh;
   info_ = hardware_info;
   if (info_.joints.empty()) {
     RCLCPP_FATAL(nh->get_logger(), "No joint settings.");
@@ -58,7 +60,7 @@ CallbackReturn HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Grip
     joint_param_seq.push_back(JointParameters(nh, joint_info));
   }
 
-  // EXXX amplifier communication
+  // exxx amp communication
   const auto rs485_device = tmc_utils::GetParameter<std::string>(nh, "rs485_device", kDefaultRS485Device);
   const auto use_usb = tmc_utils::GetParameter<bool>(nh, "use_usb", kDefaultUSB485);
   const auto network_timeout = tmc_utils::GetParameter<int32_t>(nh, "network_timeout", kDefaultNetworkTimeout);
@@ -73,14 +75,19 @@ CallbackReturn HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Grip
   }
   protocol_ = std::make_shared<Protocol>(network_);
 
-  // Acquisition of control table
-  std::shared_ptr<hsrb_servomotor_protocol::ControlTable> table(new hsrb_servomotor_protocol::ControlTable());
+  // Retrieve control table
+  std::shared_ptr<tmc_exxx_servo_motor_protocol::ControlTable> table(new tmc_exxx_servo_motor_protocol::ControlTable());
   auto package_path = ament_index_cpp::get_package_share_directory("exxx_control_table");
-  if (!LoadControlTable(protocol_, joint_param_seq.front().motor_id, package_path, table)) {
+  std::string table_path;
+  if (!LoadControlTable(protocol_, joint_param_seq.front().motor_id, package_path, table, table_path)) {
     RCLCPP_FATAL(nh->get_logger(), "System cannot load control table.");
     return CallbackReturn::ERROR;
   }
-  // Initialization of joints
+
+  // Set the path of the control table
+  nh->declare_parameter<std::string>("control_table_path", table_path);
+
+  // Initialize joints
   for (auto i = 0; i < joint_param_seq.size(); ++i) {
     if (joint_param_seq[i].control_type == "Gripper") {
       auto comm = std::make_shared<GripperComm>(joint_param_seq[i].motor_id, protocol_, table);
@@ -93,6 +100,17 @@ CallbackReturn HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Grip
       active_joints_.emplace_back(active_joint);
     }
   }
+  init_act_server_ = nh->create_service<tmc_control_msgs::srv::InitActuatorEncorder>(
+      "initialize_actuator_encorder",
+      std::bind(&HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Gripper>::InitActuatorEncorderCallback,
+                this, std::placeholders::_1, std::placeholders::_2));
+
+  // Generate threads for spinning
+  do_interrupt_ = false;
+  spinner_ = std::thread(
+    std::bind(&HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Gripper>::spin_some_thread,
+              this, nh_->get_node_base_interface()));
+  spinner_.detach();
   return CallbackReturn::SUCCESS;
 }
 
@@ -155,10 +173,50 @@ template<class Network, class Protocol, class JointComm, class GripperComm, clas
 hardware_interface::return_type HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Gripper>::write(
     const rclcpp::Time& time, const rclcpp::Duration& period) {
   for (auto joint : active_joints_) {
-    joint->write();
+    joint->write(period);
+    // If encoder initialization is requested, search for the requested axis
+    // Call AvagoAvePos instruction
+    if (is_reset_requested_) {
+      if (std::find(reset_joints_names_.begin(), reset_joints_names_.end(), joint->joint_name()) !=
+          reset_joints_names_.end()) {
+        if (!joint->ResetEncoderPosition()) {
+          success_init_act_ = false;
+        }
+      }
+    }
   }
   return hardware_interface::return_type::OK;
 }
+
+/// Synchronize joint angle encoder and actuator encoder
+/// Set that the service was called on the cue
+/// Return success_init_act_ with results
+/// @param req Request
+/// @param res Response
+template<class Network, class Protocol, class JointComm, class GripperComm, class Joint, class Gripper>
+void HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Gripper>::InitActuatorEncorderCallback(
+    const std::shared_ptr<tmc_control_msgs::srv::InitActuatorEncorder::Request> req,
+    const std::shared_ptr<tmc_control_msgs::srv::InitActuatorEncorder::Response> res) {
+  int kSyncTime = 500;
+
+  success_init_act_ = true;
+  reset_joints_names_ = req->joint_names;
+  is_reset_requested_ = true;
+  std::this_thread::sleep_for(std::chrono::milliseconds(kSyncTime));
+  res->success = success_init_act_;
+
+  return;
+}
+
+template<class Network, class Protocol, class JointComm, class GripperComm, class Joint, class Gripper>
+void HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Gripper>::spin_some_thread(
+  const rclcpp::node_interfaces::NodeBaseInterface::SharedPtr node) {
+  while (rclcpp::ok()) {
+    rclcpp::spin_some(node);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  }
+}
+
 }  // namespace hsrb_robot_hardware
 
 

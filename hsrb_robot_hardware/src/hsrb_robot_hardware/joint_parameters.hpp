@@ -25,7 +25,7 @@ LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
 OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGE.
 */
-/// Joint parameter
+/// Parameters of the joint
 #ifndef HSRB_ROBOT_HARDWARE_JOINT_PARAMETERS_HPP_
 #define HSRB_ROBOT_HARDWARE_JOINT_PARAMETERS_HPP_
 
@@ -36,6 +36,15 @@ DAMAGE.
 #include <rclcpp/rclcpp.hpp>
 
 namespace hsrb_robot_hardware {
+
+// struct TransmissionParameters {
+//   std::string joint_name;
+
+//   double jnt_to_act_offset;
+//   double jnt_to_act_reduction;
+
+//   // explicit TransmissionParameters(const std::string& _joint_name);
+// };
 
 struct JointParameters {
   std::string joint_name;
@@ -48,6 +57,7 @@ struct JointParameters {
   double position_min;
   double position_max;
   double velocity_limit;
+  double acceleration_limit;
   double motor_to_joint_gear_ratio;
   double torque_constant;
 

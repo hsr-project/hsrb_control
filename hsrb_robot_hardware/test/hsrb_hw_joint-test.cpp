@@ -25,13 +25,13 @@ LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
 OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGE.
 */
-/// @brief Joint control class test
-
-#include <hsrb_servomotor_protocol/exxx_error_category.hpp>
+/// @brief Test of the joint control class
 
 #include "../src/hsrb_robot_hardware/hsrb_hw_joint.hpp"
-#include "../src/hsrb_robot_hardware/joint_communication.hpp"
 
+#include <tmc_exxx_servo_motor_protocol/exxx_error_category.hpp>
+
+#include "../src/hsrb_robot_hardware/joint_communication.hpp"
 #include "mocks.hpp"
 
 namespace {
@@ -95,6 +95,7 @@ void ActiveJointTest::SetUp() {
   params_.position_offset = 0.3;
   params_.default_drive_mode = 5.0;
   params_.velocity_limit = 0.2;
+  params_.acceleration_limit = 3.0;
   params_.motor_to_joint_gear_ratio = 4.0;
   params_.torque_constant = 5.0;
   params_.motor_id = 6;
@@ -103,7 +104,7 @@ void ActiveJointTest::SetUp() {
   joint_ = std::make_shared<ActiveJoint>(comm_, params_);
 }
 
-// Start normal system
+// Normal case for start
 TEST_F(ActiveJointTest, StartNormal) {
   EXPECT_CALL(*comm_, ResetAlarm()).Times(1);
   EXPECT_CALL(*comm_, ResetDriveMode(5)).Times(1);
@@ -115,7 +116,7 @@ TEST_F(ActiveJointTest, StartNormal) {
   EXPECT_EQ(ExtractValue(joint_->export_command_interfaces(), hardware_interface::HW_IF_POSITION), 3.0 / 2.0 + 0.3);
 }
 
-// Start's normal system, Wheel
+// Normal case for start, wheel
 TEST_F(ActiveJointTest, StartWheel) {
   params_.control_type = "Wheel";
   joint_ = std::make_shared<ActiveJoint>(comm_, params_);
@@ -129,9 +130,9 @@ TEST_F(ActiveJointTest, StartWheel) {
   joint_->start();
 }
 
-// Check the Start for each Drive_mode
+// Check start for each drive_mode
 TEST_F(ActiveJointTest, StartWithDriveMode) {
-  // Make Fan Fan: 3: Speed ​​_4: Location_5: Speed ​​+ position (mr) _6: speed (avago) _7: speed + position (avago) _8: position (avago)
+  // Usage range 3: Speed_4: Position_5: Speed + Position (MR)_6: Speed (AVAGO)_7: Speed + Position (AVAGO)_8: Position (avago)
   std::vector<std::tuple<uint8_t, JointAxis, uint32_t>> test_cases = {
       {3, kMotorAxis, 0}, {4, kMotorAxis, 1}, {5, kMotorAxis, 1},
       {6, kMotorAxis, 0}, {7, kOutputAxis, 1}, {8, kOutputAxis, 1}};
@@ -149,7 +150,7 @@ TEST_F(ActiveJointTest, StartWithDriveMode) {
   }
 }
 
-// Read normal system
+// Normal case for read
 TEST_F(ActiveJointTest, ReadNormal) {
   JointCommunication::ReadValues values;
   values.motor_outaxis_position = 1.0;
@@ -187,7 +188,7 @@ TEST_F(ActiveJointTest, ReadNormal) {
   }
 }
 
-// The value is not updated when the loading fails
+// Values are not updated on read failure
 TEST_F(ActiveJointTest, ReadError) {
   JointCommunication::ReadValues values;
   values.motor_outaxis_position = 1.0;
@@ -212,9 +213,9 @@ TEST_F(ActiveJointTest, ReadError) {
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "connection_error_rate"), 0.001);
 }
 
-// Warn outbreak
+// Warn occurrence
 TEST_F(ActiveJointTest, WarningOccured) {
-  auto error_code = boost::system::error_code(0x1100, hsrb_servomotor_protocol::ExxxWarningCategory());
+  auto error_code = boost::system::error_code(0x1100, tmc_exxx_servo_motor_protocol::ExxxWarningCategory());
 
   EXPECT_CALL(*comm_, Read(::testing::_)).Times(1).WillRepeatedly(::testing::Return(error_code));
   EXPECT_CALL(*comm_, ReadAlarm(::testing::_)).Times(0);
@@ -226,24 +227,24 @@ TEST_F(ActiveJointTest, WarningOccured) {
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "safety_alarm_status"), 0.0);
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "connection_error_rate"), 0.0);
 
-  error_code = boost::system::error_code(0x0110, hsrb_servomotor_protocol::ExxxWarningCategory());
+  error_code = boost::system::error_code(0x0110, tmc_exxx_servo_motor_protocol::ExxxWarningCategory());
   EXPECT_CALL(*comm_, Read(::testing::_)).Times(2).WillRepeatedly(::testing::Return(error_code));
 
   joint_->read();
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "warning_status"), 0x1110);
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "connection_error_rate"), 0.0);
 
-  // Reset in Write, READ with READ and interface.
-  joint_->write();
+  // Specification: reset with write, value assignment to the interface with read
+  joint_->write(rclcpp::Duration(0, 0));
   joint_->read();
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "warning_status"), 0x0110);
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "connection_error_rate"), 0.0);
 }
 
-// Alarm outbreak
+// Alarm occurrence
 TEST_F(ActiveJointTest, AlarmOccured) {
-  boost::system::error_code error_code(hsrb_servomotor_protocol::exxx_warning_code::kExxxWarningCodeAlarmStatus,
-                                       hsrb_servomotor_protocol::ExxxWarningCategory());
+  boost::system::error_code error_code(tmc_exxx_servo_motor_protocol::exxx_warning_code::kExxxWarningCodeAlarmStatus,
+                                       tmc_exxx_servo_motor_protocol::ExxxWarningCategory());
   EXPECT_CALL(*comm_, Read(::testing::_)).Times(3).WillRepeatedly(::testing::Return(error_code));
 
   EXPECT_CALL(*comm_, ReadAlarm(::testing::_))
@@ -256,7 +257,7 @@ TEST_F(ActiveJointTest, AlarmOccured) {
                                        ::testing::Return(error_code)));
 
   joint_->read();
-  // Warn plays ALARM.
+  // Specification to reject warns indicating an alarm is present
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "warning_status"), 0.0);
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "error_status"), 0x0011);
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "safety_alarm_status"), 0x00001100);
@@ -274,13 +275,13 @@ TEST_F(ActiveJointTest, AlarmOccured) {
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "error_status"), 0x0111);
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "safety_alarm_status"), 0x00011100);
 
-  joint_->write();
+  joint_->write(rclcpp::Duration(0, 0));
   joint_->read();
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "error_status"), 0x0110);
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "safety_alarm_status"), 0x00011000);
 }
 
-// Write position command in Write
+// Position command writing in write
 TEST_F(ActiveJointTest, WritePosition) {
   auto command_handles = joint_->export_command_interfaces();
   SetCommandValue(hardware_interface::HW_IF_POSITION, 1.0, command_handles);
@@ -297,11 +298,11 @@ TEST_F(ActiveJointTest, WritePosition) {
 
     EXPECT_CALL(*comm_, WriteCommandPosition((1.0 - 0.3) * 2.0)).Times(1).WillRepeatedly(::testing::Return(kSuccess));
     EXPECT_CALL(*comm_, WriteCommandVelocity(::testing::_)).Times(0);
-    joint_->write();
+    joint_->write(rclcpp::Duration(0, 0));
   }
 }
 
-// Write the position command in Write to be rounded with min/max
+// Position command writing in write with min/max rounding
 TEST_F(ActiveJointTest, WritePositionOverLimit) {
   JointCommunication::ReadValues values;
   values.drive_mode = 4;
@@ -316,20 +317,28 @@ TEST_F(ActiveJointTest, WritePositionOverLimit) {
   SetCommandValue(hardware_interface::HW_IF_POSITION, 100.0, command_handles);
   EXPECT_CALL(*comm_, WriteCommandPosition((10.0 - 0.3) * 2.0)).Times(1).WillRepeatedly(::testing::Return(kSuccess));
   EXPECT_CALL(*comm_, WriteCommandVelocity(::testing::_)).Times(0);
-  joint_->write();
+  joint_->write(rclcpp::Duration(0, 0));
 
   SetCommandValue(hardware_interface::HW_IF_POSITION, -100.0, command_handles);
   EXPECT_CALL(*comm_, WriteCommandPosition((-10.0 - 0.3) * 2.0)).Times(1).WillRepeatedly(::testing::Return(kSuccess));
   EXPECT_CALL(*comm_, WriteCommandVelocity(::testing::_)).Times(0);
-  joint_->write();
+  joint_->write(rclcpp::Duration(0, 0));
 }
 
-// Write speed command in Write
+// Speed command writing in write
 TEST_F(ActiveJointTest, WriteVelocity) {
-  std::vector<uint8_t> drive_modes = {3, 6};
-  for (auto drive_mode : drive_modes) {
+  struct TestInput {
+    uint8_t drive_mode;
+    double command_velocity;
+    double expected_velocity;
+  };
+  std::vector<TestInput> test_cases = {
+      {3, 1.0, 0.15},  // Hits the acceleration limit
+      {6, 0.16, 0.16},  // Does not hit any limits
+      {3, 0.25, 0.2}};  // Hits the speed limit
+  for (const auto& test_case : test_cases) {
     JointCommunication::ReadValues values;
-    values.drive_mode = drive_mode;
+    values.drive_mode = test_case.drive_mode;
 
     EXPECT_CALL(*comm_, Read(::testing::_))
         .Times(1)
@@ -337,26 +346,30 @@ TEST_F(ActiveJointTest, WriteVelocity) {
     joint_->read();
 
     auto command_handles = joint_->export_command_interfaces();
-    SetCommandValue(hardware_interface::HW_IF_VELOCITY, 1.0, command_handles);
+    SetCommandValue(hardware_interface::HW_IF_VELOCITY, test_case.command_velocity, command_handles);
 
     EXPECT_CALL(*comm_, WriteCommandPosition(::testing::_)).Times(0);
-    EXPECT_CALL(*comm_, WriteCommandVelocity(1.0 * 2.0)).Times(1).WillRepeatedly(::testing::Return(kSuccess));
-    joint_->write();
+    double command_act_velocity;
+    EXPECT_CALL(*comm_, WriteCommandVelocity(::testing::_))
+        .Times(1).WillRepeatedly(::testing::DoAll(::testing::SaveArg<0>(&command_act_velocity),
+                                                  ::testing::Return(kSuccess)));
+    joint_->write(rclcpp::Duration(0, 50'000'000));
+    EXPECT_NEAR(command_act_velocity, test_case.expected_velocity * 2.0, 1.0e-6);
   }
 }
 
-// Control mode writing in Write
+// Control mode writing in write
 TEST_F(ActiveJointTest, WriteDriveMode) {
   auto command_handles = joint_->export_command_interfaces();
   SetCommandValue("command_drive_mode", 5.0, command_handles);
 
   EXPECT_CALL(*comm_, SetDriveMode(5)).Times(1).WillRepeatedly(::testing::Return(kSuccess));
-  joint_->write();
+  joint_->write(rclcpp::Duration(0, 0));
 
   EXPECT_EQ(ExtractValue(command_handles, "command_drive_mode"), -1.0);
 }
 
-// Location in Write failed to write speed command
+// Failure in position/speed command writing in write
 TEST_F(ActiveJointTest, WriteCommandError) {
   EXPECT_CALL(*comm_, WriteCommandPosition(::testing::_)).WillRepeatedly(::testing::Return(kTimeOut));
   EXPECT_CALL(*comm_, WriteCommandVelocity(::testing::_)).WillRepeatedly(::testing::Return(kTimeOut));
@@ -371,7 +384,7 @@ TEST_F(ActiveJointTest, WriteCommandError) {
         .Times(1)
         .WillRepeatedly(::testing::DoAll(::testing::SetArgReferee<0>(values), ::testing::Return(kSuccess)));
     joint_->read();
-    joint_->write();
+    joint_->write(rclcpp::Duration(0, 0));
 
     const auto current_error_rate = ExtractValue(joint_->export_state_interfaces(), "connection_error_rate");
     EXPECT_GT(current_error_rate, previous_error_rate);
@@ -379,18 +392,18 @@ TEST_F(ActiveJointTest, WriteCommandError) {
   }
 }
 
-// Failed to write control mode in Write
+// Failure in control mode writing in write
 TEST_F(ActiveJointTest, WriteDriveModeError) {
   auto command_handles = joint_->export_command_interfaces();
   SetCommandValue("command_drive_mode", 5.0, command_handles);
 
   EXPECT_CALL(*comm_, SetDriveMode(::testing::_)).WillRepeatedly(::testing::Return(kTimeOut));
-  joint_->write();
+  joint_->write(rclcpp::Duration(0, 0));
 
   EXPECT_GT(ExtractValue(joint_->export_state_interfaces(), "connection_error_rate"), 0.0);
 }
 
-// Reset speed command in READ
+// Reset of speed command in read
 TEST_F(ActiveJointTest, ResetCommandVelocity) {
   auto command_handles = joint_->export_command_interfaces();
   SetCommandValue(hardware_interface::HW_IF_VELOCITY, 1.0, command_handles);
@@ -404,10 +417,38 @@ TEST_F(ActiveJointTest, ResetCommandVelocity) {
   joint_->read();
 
   EXPECT_CALL(*comm_, WriteCommandVelocity(0.0)).Times(1).WillRepeatedly(::testing::Return(kSuccess));
-  joint_->write();
+  joint_->write(rclcpp::Duration(0, 0));
 }
 
-// STOP normal, STOP is reset by the current value
+// Parameter writing check
+TEST_F(ActiveJointTest, WriteParameter) {
+  auto command_handles = joint_->export_command_interfaces();
+  SetCommandValue("writer/command_index", 119.0, command_handles);
+  SetCommandValue("writer/value", 42.0, command_handles);
+  SetCommandValue("writer/has_command", 1.0, command_handles);
+  SetCommandValue("writer/trial_num", 0.0, command_handles);
+
+  EXPECT_CALL(*comm_, GetCommandName(::testing::_)).WillRepeatedly(::testing::Return("const_velocity_igain"));
+  EXPECT_CALL(*comm_, WriteControlTableItem(::testing::_, ::testing::_, ::testing::_))
+      .WillRepeatedly(::testing::Return(kSuccess));
+
+  joint_->write(rclcpp::Duration(0, 0));
+}
+// Parameter reading check
+TEST_F(ActiveJointTest, ReadParameter) {
+  auto command_handles = joint_->export_command_interfaces();
+  SetCommandValue("reader/command_index", 119.0, command_handles);
+  SetCommandValue("reader/value", 42.0, command_handles);
+  SetCommandValue("reader/has_command", 1.0, command_handles);
+  SetCommandValue("reader/trial_num", 0.0, command_handles);
+
+  EXPECT_CALL(*comm_, GetCommandName(::testing::_)).WillRepeatedly(::testing::Return("const_velocity_igain"));
+  EXPECT_CALL(*comm_, ReadControlTableItem(::testing::_, ::testing::_)).WillRepeatedly(::testing::Return(kSuccess));
+
+  joint_->read();
+}
+
+// Normal stop, Command values are reset to current values on stop
 TEST_F(ActiveJointTest, StopNormal) {
   joint_->start();
 
@@ -426,7 +467,7 @@ TEST_F(ActiveJointTest, StopNormal) {
 
     EXPECT_CALL(*comm_, WriteCommandPosition((1.0 - 0.3) * 2.0)).Times(1).WillRepeatedly(::testing::Return(kSuccess));
     EXPECT_CALL(*comm_, WriteCommandVelocity(::testing::_)).Times(0);
-    joint_->write();
+    joint_->write(rclcpp::Duration(0, 0));
   }
 
   EXPECT_CALL(*comm_, GetCurrentPosition(kMotorAxis, ::testing::_))
@@ -477,7 +518,7 @@ void GripperActiveJointTest::SetDriveMode(uint32_t value, bool grasping_flag) {
   joint_->read();
 }
 
-// Read normal system
+// Normal case for read
 TEST_F(GripperActiveJointTest, ReadNormal) {
   GripperCommunication::GripperValues values;
   values.current = 10.0;
@@ -517,7 +558,7 @@ TEST_F(GripperActiveJointTest, ReadNormal) {
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "right_joint", hardware_interface::HW_IF_EFFORT), 9.0);
 }
 
-// The value is not updated when the loading fails
+// Values are not updated on read failure
 TEST_F(GripperActiveJointTest, ReadError) {
   GripperCommunication::GripperValues values;
   values.current = 10.0;
@@ -552,7 +593,47 @@ TEST_F(GripperActiveJointTest, ReadError) {
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "right_joint", hardware_interface::HW_IF_EFFORT), 0.0);
 }
 
-// Write position command in Write
+// Alarm occurrence
+TEST_F(GripperActiveJointTest, AlarmOccured) {
+  boost::system::error_code error_code(tmc_exxx_servo_motor_protocol::exxx_warning_code::kExxxWarningCodeAlarmStatus,
+                                       tmc_exxx_servo_motor_protocol::ExxxWarningCategory());
+  EXPECT_CALL(*comm_, Read(::testing::_)).Times(3).WillRepeatedly(::testing::Return(error_code));
+
+  EXPECT_CALL(*comm_, ReadAlarm(::testing::_))
+      .Times(1)
+      .WillRepeatedly(::testing::DoAll(::testing::SetArgReferee<0>(static_cast<double>(0x0011)),
+                                       ::testing::Return(error_code)));
+  EXPECT_CALL(*comm_, ReadSafetyAlarm(::testing::_))
+      .Times(1)
+      .WillRepeatedly(::testing::DoAll(::testing::SetArgReferee<0>(static_cast<double>(0x00001100)),
+                                       ::testing::Return(error_code)));
+
+  joint_->read();
+  // Specification to reject warns indicating an alarm is present
+  EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "warning_status"), 0.0);
+  EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "error_status"), 0x0011);
+  EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "safety_alarm_status"), 0x00001100);
+
+  EXPECT_CALL(*comm_, ReadAlarm(::testing::_))
+      .Times(2)
+      .WillRepeatedly(::testing::DoAll(::testing::SetArgReferee<0>(static_cast<double>(0x0110)),
+                                       ::testing::Return(error_code)));
+  EXPECT_CALL(*comm_, ReadSafetyAlarm(::testing::_))
+      .Times(2)
+      .WillRepeatedly(::testing::DoAll(::testing::SetArgReferee<0>(static_cast<double>(0x00011000)),
+                                       ::testing::Return(error_code)));
+
+  joint_->read();
+  EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "error_status"), 0x0111);
+  EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "safety_alarm_status"), 0x00011100);
+
+  joint_->write(rclcpp::Duration(0, 0));
+  joint_->read();
+  EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "error_status"), 0x0110);
+  EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "safety_alarm_status"), 0x00011000);
+}
+
+// Position command writing in write
 TEST_F(GripperActiveJointTest, WritePosition) {
   SetDriveMode(21);
 
@@ -563,10 +644,10 @@ TEST_F(GripperActiveJointTest, WritePosition) {
   EXPECT_CALL(*comm_, WriteCommandForce(::testing::_)).Times(0);
   EXPECT_CALL(*comm_, WriteCommandEffort(::testing::_)).Times(0);
   EXPECT_CALL(*comm_, WriteGraspingFlag(::testing::_)).Times(0);
-  joint_->write();
+  joint_->write(rclcpp::Duration(0, 0));
 }
 
-// Write a power command in Write
+// Force command writing in write
 TEST_F(GripperActiveJointTest, WriteForce) {
   SetDriveMode(22);
 
@@ -577,10 +658,10 @@ TEST_F(GripperActiveJointTest, WriteForce) {
   EXPECT_CALL(*comm_, WriteCommandForce(1.0)).Times(1).WillRepeatedly(::testing::Return(kSuccess));
   EXPECT_CALL(*comm_, WriteCommandEffort(::testing::_)).Times(0);
   EXPECT_CALL(*comm_, WriteGraspingFlag(::testing::_)).Times(0);
-  joint_->write();
+  joint_->write(rclcpp::Duration(0, 0));
 }
 
-// Write a grip -in command in Write
+// Grip command writing in write
 TEST_F(GripperActiveJointTest, WriteGrasp) {
   auto command_handles = joint_->export_command_interfaces();
   SetCommandValue("effort", 2.0, command_handles);
@@ -592,7 +673,7 @@ TEST_F(GripperActiveJointTest, WriteGrasp) {
   EXPECT_CALL(*comm_, WriteCommandForce(::testing::_)).Times(0);
   EXPECT_CALL(*comm_, WriteCommandEffort(2.0)).Times(1).WillRepeatedly(::testing::Return(kSuccess));
   EXPECT_CALL(*comm_, WriteGraspingFlag(true)).Times(1).WillRepeatedly(::testing::Return(kSuccess));
-  joint_->write();
+  joint_->write(rclcpp::Duration(0, 0));
 
   SetCommandValue("command_grasping_flag", -1.0, command_handles);
   SetDriveMode(20, false);
@@ -601,7 +682,7 @@ TEST_F(GripperActiveJointTest, WriteGrasp) {
   EXPECT_CALL(*comm_, WriteCommandForce(::testing::_)).Times(0);
   EXPECT_CALL(*comm_, WriteCommandEffort(2.0)).Times(1).WillRepeatedly(::testing::Return(kSuccess));
   EXPECT_CALL(*comm_, WriteGraspingFlag(::testing::_)).Times(0);
-  joint_->write();
+  joint_->write(rclcpp::Duration(0, 0));
 
   SetCommandValue("command_grasping_flag", 1.0, command_handles);
   SetDriveMode(20, true);
@@ -610,7 +691,7 @@ TEST_F(GripperActiveJointTest, WriteGrasp) {
   EXPECT_CALL(*comm_, WriteCommandForce(::testing::_)).Times(0);
   EXPECT_CALL(*comm_, WriteCommandEffort(2.0)).Times(1).WillRepeatedly(::testing::Return(kSuccess));
   EXPECT_CALL(*comm_, WriteGraspingFlag(::testing::_)).Times(0);
-  joint_->write();
+  joint_->write(rclcpp::Duration(0, 0));
 
   SetCommandValue("command_grasping_flag", 1.0, command_handles);
   SetDriveMode(20, false);
@@ -619,21 +700,21 @@ TEST_F(GripperActiveJointTest, WriteGrasp) {
   EXPECT_CALL(*comm_, WriteCommandForce(::testing::_)).Times(0);
   EXPECT_CALL(*comm_, WriteCommandEffort(::testing::_)).Times(0);
   EXPECT_CALL(*comm_, WriteGraspingFlag(true)).Times(1).WillRepeatedly(::testing::Return(kTimeOut));
-  joint_->write();
+  joint_->write(rclcpp::Duration(0, 0));
 }
 
-// Control mode writing in Write
+// Control mode writing in write
 TEST_F(GripperActiveJointTest, WriteDriveMode) {
   auto command_handles = joint_->export_command_interfaces();
   SetCommandValue("command_drive_mode", 23.0, command_handles);
 
   EXPECT_CALL(*comm_, SetDriveMode(23)).Times(1).WillRepeatedly(::testing::Return(kSuccess));
-  joint_->write();
+  joint_->write(rclcpp::Duration(0, 0));
 
   EXPECT_EQ(ExtractValue(command_handles, "command_drive_mode"), -1.0);
 }
 
-// Directive failure in Write
+// Failure in command writing in write
 TEST_F(GripperActiveJointTest, WriteCommandError) {
   EXPECT_CALL(*comm_, WriteCommandPosition(::testing::_)).WillRepeatedly(::testing::Return(kTimeOut));
   EXPECT_CALL(*comm_, WriteCommandForce(::testing::_)).WillRepeatedly(::testing::Return(kTimeOut));
@@ -644,7 +725,7 @@ TEST_F(GripperActiveJointTest, WriteCommandError) {
   for (auto drive_mode : drive_modes) {
     SetDriveMode(drive_mode);
 
-    joint_->write();
+    joint_->write(rclcpp::Duration(0, 0));
 
     const auto current_error_rate = ExtractValue(joint_->export_state_interfaces(), "connection_error_rate");
     EXPECT_GT(current_error_rate, previous_error_rate);
@@ -652,18 +733,47 @@ TEST_F(GripperActiveJointTest, WriteCommandError) {
   }
 }
 
-// Failed to write control mode in Write
+// Failure in control mode writing in write
 TEST_F(GripperActiveJointTest, WriteDriveModeError) {
   auto command_handles = joint_->export_command_interfaces();
   SetCommandValue("command_drive_mode", 23.0, command_handles);
 
   EXPECT_CALL(*comm_, SetDriveMode(::testing::_)).WillRepeatedly(::testing::Return(kTimeOut));
-  joint_->write();
+  joint_->write(rclcpp::Duration(0, 0));
 
   EXPECT_GT(ExtractValue(joint_->export_state_interfaces(), "connection_error_rate"), 0.0);
 }
 
-// Check the increase or decrease of ConnectionError
+TEST_F(GripperActiveJointTest, WriteParameter) {
+  auto command_handles = joint_->export_command_interfaces();
+  SetCommandValue("writer/command_index", 119.0, command_handles);
+  SetCommandValue("writer/value", 42.0, command_handles);
+  SetCommandValue("writer/has_command", 1.0, command_handles);
+  SetCommandValue("writer/trial_num", 0.0, command_handles);
+
+  EXPECT_CALL(*comm_, GetCommandName(::testing::_)).WillRepeatedly(::testing::Return("const_velocity_igain"));
+  EXPECT_CALL(*comm_, WriteControlTableItem(::testing::_, ::testing::_, ::testing::_))
+      .WillRepeatedly(::testing::Return(kSuccess));
+
+  joint_->write(rclcpp::Duration(0, 0));
+}
+
+// Parameter reading check
+TEST_F(GripperActiveJointTest, ReadParameter) {
+  auto command_handles = joint_->export_command_interfaces();
+  SetCommandValue("reader/command_index", 119.0, command_handles);
+  SetCommandValue("reader/value", 42.0, command_handles);
+  SetCommandValue("reader/has_command", 1.0, command_handles);
+  SetCommandValue("reader/trial_num", 0.0, command_handles);
+
+  EXPECT_CALL(*comm_, GetCommandName(::testing::_)).WillRepeatedly(::testing::Return("const_velocity_igain"));
+  EXPECT_CALL(*comm_, ReadControlTableItem(::testing::_, ::testing::_)).WillRepeatedly(::testing::Return(kSuccess));
+
+  joint_->read();
+}
+
+
+// Check ConnectionError increase/decrease
 TEST(ConnectionErrorTest, ConnectionErrorRate) {
   auto connection_error = std::make_shared<ConnectionError>();
   auto interfaces = connection_error->export_state_interfaces("test_joint");

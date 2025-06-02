@@ -25,7 +25,7 @@ LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
 OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGE.
 */
-/// Joint parameter
+/// Joint parameters
 
 #include "joint_parameters.hpp"
 
@@ -35,10 +35,10 @@ DAMAGE.
 
 #include <hardware_interface/types/hardware_interface_type_values.hpp>
 
-#include <hsrb_servomotor_protocol/exxx_common.hpp>
+#include <tmc_exxx_servo_motor_protocol/exxx_common.hpp>
 
 namespace {
-const uint8_t kInvalidActuatorID = 0;
+const uint8_t kInvalidActuatorID = 0;  // Invalid actuator ID
 
 template<typename TYPE>
 TYPE ExtractParameter(const hardware_interface::ComponentInfo& info,
@@ -81,6 +81,7 @@ JointParameters::JointParameters(const rclcpp::Node::SharedPtr& nh, const hardwa
   default_drive_mode = ExtractIntParameter(info, "drive_mode");
   reduction = ExtractDoubleParameter(info, "reduction");
   velocity_limit = ExtractDoubleParameter(info, "velocity_limit");
+  acceleration_limit = ExtractDoubleParameter(info, "acceleration_limit");
   motor_to_joint_gear_ratio = ExtractDoubleParameter(info, "gear_ratio");
   torque_constant = ExtractDoubleParameter(info, "torque_constant");
 
@@ -106,7 +107,7 @@ bool JointParameters::IsActiveJoint() const {
 }
 
 bool JointParameters::IsZeroReset() const {
-  // In the case of WHEEL, zero reset when starting the angle of the wheel shaft
+  // In the case of a wheel, the axle angle is reset to zero during startup
   return control_type == "Wheel";
 }
 

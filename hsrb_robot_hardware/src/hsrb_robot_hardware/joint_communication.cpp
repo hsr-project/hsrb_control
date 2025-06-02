@@ -37,16 +37,15 @@ DAMAGE.
 #include <vector>
 
 #include <rclcpp/rclcpp.hpp>
-
-#include <hsrb_servomotor_protocol/load_control_table.hpp>
+#include <tmc_exxx_servo_motor_protocol/load_control_table.hpp>
 
 namespace {
-const uint32_t kRetryCount = 3;
+const uint32_t kRetryCount = 3;   // Number of retries (communicates up to 4 times with initial attempt + retries)
 
-using Protocol = std::shared_ptr<hsrb_servomotor_protocol::IDynamixelishProtocol>;
-using TableItem = hsrb_servomotor_protocol::ControlTableItemDescriptor;
+using Protocol = std::shared_ptr<tmc_exxx_servo_motor_protocol::IDynamixelishProtocol>;
+using TableItem = tmc_exxx_servo_motor_protocol::ControlTableItemDescriptor;
 
-// Send ROS_ERROR when an error occurs
+// Send ROS_ERROR on error occurrence
 void StreamError(const boost::system::error_code& error, uint8_t id, const std::string& sentence) {
   if (error && error.category() == boost::system::system_category()) {
     RCLCPP_ERROR_STREAM(rclcpp::get_logger("JointCommunication"),
@@ -55,7 +54,7 @@ void StreamError(const boost::system::error_code& error, uint8_t id, const std::
   }
 }
 
-// Send ros_fatal when an error occurs and EXIT
+// Send ROS_FATAL on error occurrence and exit
 void StreamFatal(const boost::system::error_code& error, uint8_t id, const std::string& sentence) {
   if (error && error.category() == boost::system::system_category()) {
     RCLCPP_FATAL_STREAM(rclcpp::get_logger("JointCommunication"),
@@ -65,8 +64,8 @@ void StreamFatal(const boost::system::error_code& error, uint8_t id, const std::
   }
 }
 
-/// Generate version strings
-/// @param[in] Hash version information
+/// Generate version string
+/// @param[in] hash Version information
 /// @return Conversion result to string
 std::string HashToString(const std::vector<uint8_t>& hash) {
   std::stringstream buffer;
@@ -77,11 +76,11 @@ std::string HashToString(const std::vector<uint8_t>& hash) {
   return buffer.str();
 }
 
-/// Convert and write the values ​​specified by DOUBLE (Mks) to the location indicated by Item
-/// @param[in] protocol communication protocol
+/// Convert and write the value specified in double (MKS) to the location indicated by item
+/// @param[in] protocol Communication protocol
 /// @param[in] id nodeID
-/// @param[in] item control table Item
-/// @param[in] value writing value
+/// @param[in] item Item of the control table
+/// @param[in] value Value to be written
 /// @return Error code
 boost::system::error_code WriteControlTableItem(
     const Protocol& protocol,
@@ -98,11 +97,11 @@ boost::system::error_code WriteControlTableItem(
                               data.size(), &data[0]);
 }
 
-/// Convert and read the values ​​specified by DOUBLE (Mks) from the location indicated by Item
-/// @param[in] protocol communication protocol
+/// Convert and read the value specified in double (MKS) from the location indicated by item
+/// @param[in] protocol Communication protocol
 /// @param[in] id nodeID
-/// @param[in] item control table Item
-/// @param[in] value_out -loaded value
+/// @param[in] item Item of the control table
+/// @param[in] value_out Read value
 /// @return Error code
 boost::system::error_code ReadControlTableItem(
     const Protocol& protocol,
@@ -121,11 +120,11 @@ boost::system::error_code ReadControlTableItem(
   return error;
 }
 
-/// Convert and read the values ​​specified by DOUBLE (Mks) to the location of ITEM
-/// @param[in] protocol communication protocol
-/// @param[in] id writing nodeID
-/// @param[in] items Control Table ITEM column
-/// @param[out] values_out Acquired value is arranged in the order of ITEMS
+/// Convert and read the value specified in double (MKS) to the location indicated by item
+/// @param[in] protocol Communication protocol
+/// @param[in] id Node ID to be written
+/// @param[in] items List of items in the control table
+/// @param[out] values_out Acquired values arranged in the order of items
 /// @return Error code
 boost::system::error_code ReadControlTableItemArray(
     const Protocol& protocol,
@@ -142,7 +141,7 @@ boost::system::error_code ReadControlTableItemArray(
   uint16_t block_initial_address = items[0]->initial_address();
   uint16_t block_final_address = items[0]->final_address();
 
-  // Get the initial address and the final address
+  // Obtain initial address and final address
   for (size_t i = 0; i < items.size(); ++i) {
     block_initial_address =
         std::min(block_initial_address, items[i]->initial_address());
@@ -156,7 +155,7 @@ boost::system::error_code ReadControlTableItemArray(
   // Reading
   error = protocol->ReadBlock(id, block_initial_address, size, &data[0]);
 
-  // Run each address and convert credits
+  // Separate by address and perform unit conversion
   for (size_t i = 0; i < items.size(); ++i) {
     if (!items[i]->ConvertToMKS(
             &data[items[i]->initial_address() - block_initial_address],
@@ -169,11 +168,11 @@ boost::system::error_code ReadControlTableItemArray(
   return error;
 }
 
-/// Convert and read the values ​​specified by DOUBLE (Mks) to the location of ITEM
-/// @param[in] protocol communication protocol
-/// @param[in] id writing nodeID
-/// @param[in] items Control Table ITEM column
-/// @param[out] values_out acquired Item and value maps
+/// Convert and read the value specified in double (MKS) to the location indicated by item
+/// @param[in] protocol Communication protocol
+/// @param[in] id Node ID to be written
+/// @param[in] items List of items in the control table
+/// @param[out] values_out Map of acquired items and values
 /// @return Error code
 boost::system::error_code ReadControlTableItemArray(
     const Protocol& protocol,
@@ -199,9 +198,9 @@ boost::system::error_code ReadControlTableItemArray(
 
 namespace hsrb_robot_hardware {
 
-/// Execute the specified number of times until success
-/// @param[in] func executed function
-/// @param[in] retry number of retries (execution only once)
+/// Execute a specified number of times until successful
+/// @param[in] func Function to be executed
+/// @param[in] retry Number of retries (executed only once if 0)
 /// @return Error code
 boost::system::error_code TryWithRetry(
     std::function<boost::system::error_code()> func,
@@ -217,11 +216,11 @@ boost::system::error_code TryWithRetry(
 }
 
 bool ReadHash(
-    const std::shared_ptr<hsrb_servomotor_protocol::IDynamixelishProtocol>& protocol,
+    const std::shared_ptr<tmc_exxx_servo_motor_protocol::IDynamixelishProtocol>& protocol,
     uint8_t id, std::vector<uint8_t>& control_table_hash_out, std::vector<uint8_t>& firmware_hash_out) {
   boost::system::error_code error;
   error = TryWithRetry(
-      std::bind(&hsrb_servomotor_protocol::IDynamixelishProtocol::ReadHash,
+      std::bind(&tmc_exxx_servo_motor_protocol::IDynamixelishProtocol::ReadHash,
                 protocol, id, std::ref(control_table_hash_out), std::ref(firmware_hash_out)),
       kRetryCount);
   if (error) {
@@ -235,16 +234,16 @@ bool ReadHash(
 }
 
 bool LoadControlTable(
-    const std::shared_ptr<hsrb_servomotor_protocol::IDynamixelishProtocol>& protocol, uint8_t id,
-    const std::string& package_path, std::shared_ptr<hsrb_servomotor_protocol::ControlTable>& table_out) {
+    const std::shared_ptr<tmc_exxx_servo_motor_protocol::IDynamixelishProtocol>& protocol, uint8_t id,
+    const std::string& package_path, std::shared_ptr<tmc_exxx_servo_motor_protocol::ControlTable>& table_out,
+    std::string& table_path) {
   std::vector<uint8_t> control_table_hash;
   std::vector<uint8_t> firmware_hash;
   if (!ReadHash(protocol, id, control_table_hash, firmware_hash)) {
     return false;
   }
 
-  std::string table_path;
-  if (hsrb_servomotor_protocol::LoadControlTable(
+  if (tmc_exxx_servo_motor_protocol::LoadControlTable(
           package_path, control_table_hash, *table_out, table_path)) {
     RCLCPP_INFO_STREAM(rclcpp::get_logger("JointCommunication"), "control_table_path : " << table_path);
     return true;
@@ -255,8 +254,8 @@ bool LoadControlTable(
 }
 
 JointCommunication::JointCommunication(uint8_t act_id,
-                   const std::shared_ptr<hsrb_servomotor_protocol::IDynamixelishProtocol>& protocol,
-                   const std::shared_ptr<hsrb_servomotor_protocol::ControlTable>& table)
+                   const std::shared_ptr<tmc_exxx_servo_motor_protocol::IDynamixelishProtocol>& protocol,
+                   const std::shared_ptr<tmc_exxx_servo_motor_protocol::ControlTable>& table)
     : act_id_(act_id), protocol_(protocol), table_(table), has_safety_alarm_(true) {
   InitItemDescriptors();
   InitItemToRead();
@@ -283,21 +282,21 @@ bool JointCommunication::ReadHash(
 void JointCommunication::ResetAlarm() {
   boost::system::error_code error;
   error = TryWithRetry(
-      std::bind(&hsrb_servomotor_protocol::IDynamixelishProtocol::WriteUInt16,
+      std::bind(&tmc_exxx_servo_motor_protocol::IDynamixelishProtocol::WriteUInt16,
                 protocol_, act_id_, items_["present_alarm_status"]->initial_address(), 0),
       kRetryCount);
   StreamError(error, act_id_, "Failed to clear AlarmStatus");
 
   if (has_safety_alarm_) {
     error = TryWithRetry(
-        std::bind(&hsrb_servomotor_protocol::IDynamixelishProtocol::WriteUInt32,
+        std::bind(&tmc_exxx_servo_motor_protocol::IDynamixelishProtocol::WriteUInt32,
                   protocol_, act_id_, items_["present_safety_alarm_status"]->initial_address(), 0),
         kRetryCount);
     StreamError(error, act_id_, "Failed to clear SafetyAlarmStatus");
   }
 
   error = TryWithRetry(
-      std::bind(&hsrb_servomotor_protocol::IDynamixelishProtocol::WriteUInt16,
+      std::bind(&tmc_exxx_servo_motor_protocol::IDynamixelishProtocol::WriteUInt16,
                 protocol_, act_id_, items_["present_warning"]->initial_address(), 0),
       kRetryCount);
   StreamError(error, act_id_, "Failed to clear Warning");
@@ -421,9 +420,9 @@ void JointCommunication::ValidateControlTableVersion() {
   }
 }
 
-// Get the Itemdescriptor required for communication
+// Obtain ItemDescriptor necessary for communication
 void JointCommunication::InitItemDescriptors() {
-  // I feel like a constant or something, what should I do?
+  // Might need to be constants or something, what to do?
   items_.clear();
   InsertItemDescriptor("present_alarm_status");
   InsertItemDescriptor("present_warning");
@@ -446,13 +445,13 @@ void JointCommunication::InitItemDescriptors() {
     items_.insert(std::pair<std::string, TableItem::ConstPtr>("present_safety_alarm_status", item));
     has_safety_alarm_ = true;
   } else {
-    // If there is no functional safety diagram in the control table (when HSRB)
+    // When the functional safety diag is not in the control table (in the case of HSRB)
     RCLCPP_INFO(rclcpp::get_logger("JointCommunication"), "Control table does not have present_safety_alarm_status");
     has_safety_alarm_ = false;
   }
 }
 
-// Get Itemdescriptor
+// Obtain ItemDescriptor
 void JointCommunication::InsertItemDescriptor(const std::string& name) {
   TableItem::ConstPtr item = table_->ReferItemDescriptor(name);
   if (!item) {
@@ -462,11 +461,11 @@ void JointCommunication::InsertItemDescriptor(const std::string& name) {
   items_.insert(std::pair<std::string, TableItem::ConstPtr>(name, item));
 }
 
-// Initialize the array of ITEM to read
+// Initialize the array of items to be read
 void JointCommunication::InitItemToRead() {
-  // Let the Item of Control_table used for reading in Read () as an array
-  // The one you put in here will be read in the block
-  // If it is not, the communication load will increase
+  // Keep the items of the control_table to be used for reading in Read() as an array
+  // Items placed here are read in bulk so they should be grouped
+  // Otherwise, communication load will increase
   items_to_read_.clear();
   items_to_read_.push_back(items_["_present_temperature"]);
   items_to_read_.push_back(items_["_present_motor_outaxis_position"]);
@@ -476,6 +475,8 @@ void JointCommunication::InitItemToRead() {
   items_to_read_.push_back(items_["_present_drive_mode"]);
 }
 
+// Obtain command name.
+std::string JointCommunication::GetCommandName(const int index) { return table_->GetCommandName(index); }
 
 boost::system::error_code GripperCommunication::Read(GripperValues& read_values_out) {
   std::map<TableItem::ConstPtr, double> values;
@@ -513,7 +514,7 @@ boost::system::error_code GripperCommunication::WriteGraspingFlag(bool grasping_
   return protocol_->WriteUInt8(act_id_, items_["ref_hand_grasping_flag"]->initial_address(), grasping_flag);
 }
 
-// Get the Itemdescriptor required for communication
+// Obtain ItemDescriptor necessary for communication
 void GripperCommunication::InitItemDescriptors() {
   InsertItemDescriptor("present_alarm_status");
   InsertItemDescriptor("present_warning");
@@ -546,17 +547,17 @@ void GripperCommunication::InitItemDescriptors() {
     items_.insert(std::pair<std::string, TableItem::ConstPtr>("present_safety_alarm_status", item));
     has_safety_alarm_ = true;
   } else {
-    // If there is no functional safety diagram in the control table (when HSRB)
+    // When the functional safety diag is not in the control table (in the case of HSRB)
     RCLCPP_INFO(rclcpp::get_logger("JointCommunication"), "Control table does not have present_safety_alarm_status");
     has_safety_alarm_ = false;
   }
 }
 
-// Initialize the array of ITEM to read
+// Initialize the array of items to be read
 void GripperCommunication::InitItemToRead() {
-  // Let the Item of Control_table used for reading in Read () as an array
-  // The one you put in here will be read in the block
-  // If it is not, the communication load will increase
+  // Keep the items of the control_table to be used for reading in Read() as an array
+  // Items placed here are read in bulk so they should be grouped
+  // Otherwise, communication load will increase
   items_to_read_.clear();
   items_to_read_.push_back(items_["_present_hand_motor_position"]);
   items_to_read_.push_back(items_["_present_hand_left_position"]);

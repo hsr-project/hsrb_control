@@ -26,7 +26,7 @@ OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGE.
 */
 /// @file hsrb_hw.hpp
-/// HSR-B ROBOTHW class
+/// HSR-B RobotHW class
 #ifndef HSRB_ROBOT_HARDWARE_HSRB_HW_HPP_
 #define HSRB_ROBOT_HARDWARE_HSRB_HW_HPP_
 
@@ -38,12 +38,16 @@ DAMAGE.
 #include <hardware_interface/types/hardware_interface_return_values.hpp>
 #include <rclcpp/rclcpp.hpp>
 
-#include <hsrb_servomotor_protocol/exxx_network.hpp>
-#include <hsrb_servomotor_protocol/exxx_protocol.hpp>
+#include <tmc_control_msgs/srv/init_actuator_encorder.hpp>
+#include <tmc_exxx_servo_motor_protocol/exxx_network.hpp>
+#include <tmc_exxx_servo_motor_protocol/exxx_protocol.hpp>
 
 #include "hsrb_hw_joint.hpp"
 
 namespace hsrb_robot_hardware {
+// TODO(Takeshita) サーボ通信設定のパラメータ化
+// TODO(Takeshita) 全サーボのコントロールテーブルが一致するかチェック
+// TODO(Takeshita) プラグインとして読み込めることのテスト
 
 using CallbackReturn = rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn;
 
@@ -69,16 +73,34 @@ class HsrbHwBase : public hardware_interface::SystemInterface {
   hardware_interface::return_type read(const rclcpp::Time& time, const rclcpp::Duration& period) override;
   hardware_interface::return_type write(const rclcpp::Time& time, const rclcpp::Duration& period) override;
 
+  void InitActuatorEncorderCallback(const std::shared_ptr<tmc_control_msgs::srv::InitActuatorEncorder::Request> req,
+                                    const std::shared_ptr<tmc_control_msgs::srv::InitActuatorEncorder::Response> res);
+
+  void spin_some_thread(const rclcpp::node_interfaces::NodeBaseInterface::SharedPtr node);
+
  protected:
-  // It's not very good, put in a place that is easy to put out for the test
-  std::shared_ptr<hsrb_servomotor_protocol::INetwork> network_;
-  std::shared_ptr<hsrb_servomotor_protocol::IDynamixelishProtocol> protocol_;
+  // Placed in an easily accessible location for testing, not very good
+  std::shared_ptr<tmc_exxx_servo_motor_protocol::INetwork> network_;
+  std::shared_ptr<tmc_exxx_servo_motor_protocol::IDynamixelishProtocol> protocol_;
 
   std::vector<std::shared_ptr<ActiveJoint>> active_joints_;
+
+  std::vector<std::string> reset_joints_names_;
+  rclcpp::Service<tmc_control_msgs::srv::InitActuatorEncorder>::SharedPtr init_act_server_;
+  rclcpp::Node::SharedPtr nh_;
+  std::thread spinner_;
+
+  bool is_reset_requested_;
+  bool success_init_act_;
+  bool do_interrupt_;
 };
 
-class HsrbHW : public HsrbHwBase<hsrb_servomotor_protocol::ExxxNetwork, hsrb_servomotor_protocol::ExxxProtocol,
-                                 JointCommunication, GripperCommunication, ActiveJoint, GripperActiveJoint> {
+class HsrbHW : public HsrbHwBase<tmc_exxx_servo_motor_protocol::ExxxNetwork,
+                                 tmc_exxx_servo_motor_protocol::ExxxProtocol,
+                                 JointCommunication,
+                                 GripperCommunication,
+                                 ActiveJoint,
+                                 GripperActiveJoint> {
  public:
   RCLCPP_SHARED_PTR_DEFINITIONS(HsrbHW);
 };

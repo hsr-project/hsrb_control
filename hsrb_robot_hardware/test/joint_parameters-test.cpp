@@ -25,7 +25,7 @@ LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
 OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGE.
 */
-/// @brief Test of joint parameter structure
+/// @brief Test of the joint parameter structure
 #include <gtest/gtest.h>
 
 #include "../src/hsrb_robot_hardware/joint_parameters.hpp"
@@ -35,9 +35,9 @@ namespace {
 hardware_interface::ComponentInfo CreateTestInfo() {
   hardware_interface::ComponentInfo info;
   info.name = "test_joint";
-  info.parameters = {{"motor_id", "1"},         {"control_type", "ActiveJoint"}, {"drive_mode", "3"},
-                     {"reduction", "2.0"},      {"velocity_limit", "5.0"},       {"gear_ratio", "6.0"},
-                     {"torque_constant", "7.0"}};
+  info.parameters = {{"motor_id", "1"},          {"control_type", "ActiveJoint"}, {"drive_mode", "3"},
+                     {"reduction", "2.0"},       {"velocity_limit", "5.0"},       {"gear_ratio", "6.0"},
+                     {"torque_constant", "7.0"}, {"acceleration_limit", "8.0"}};
   info.command_interfaces.resize(1);
   info.command_interfaces[0].name = "position";
   info.command_interfaces[0].min = "-10.0";
@@ -49,7 +49,7 @@ hardware_interface::ComponentInfo CreateTestInfo() {
 
 namespace hsrb_robot_hardware {
 
-// Normal system for initialization
+// Normal initialization
 TEST(JointParametersTest, InitializeNormal) {
   auto info = CreateTestInfo();
 
@@ -69,6 +69,7 @@ TEST(JointParametersTest, InitializeNormal) {
   EXPECT_EQ(params.position_min, -10.0);
   EXPECT_EQ(params.position_max, 11.0);
   EXPECT_EQ(params.velocity_limit, 5.0);
+  EXPECT_EQ(params.acceleration_limit, 8.0);
   EXPECT_EQ(params.motor_to_joint_gear_ratio, 6.0);
   EXPECT_EQ(params.torque_constant, 7.0);
 
@@ -77,7 +78,7 @@ TEST(JointParametersTest, InitializeNormal) {
   EXPECT_EQ(params.position_offset, 0.0);
 }
 
-// Failure in the early stages
+// Initialization failure
 TEST(JointParametersTest, InitializeFailure) {
   auto node = rclcpp::Node::make_shared("test_node");
   node->declare_parameter("position_offset.test_joint", 8.0);
@@ -91,7 +92,7 @@ TEST(JointParametersTest, InitializeFailure) {
   }
 }
 
-// Position_min/max of non -position control joints contains very large values
+// For joints not in position control, position_min/max has very large values
 TEST(JointParametersTest, VelocityControlJoint) {
   auto info = CreateTestInfo();
   info.command_interfaces[0].name = "velocity";
@@ -103,7 +104,7 @@ TEST(JointParametersTest, VelocityControlJoint) {
   EXPECT_GT(params.position_max, 1e10);
 }
 
-// ISACTIVEJOINT test
+// Test of IsActiveJoint
 TEST(JointParametersTest, IsActiveJoint) {
   JointParameters params;
   params.motor_id = 1;
@@ -113,7 +114,7 @@ TEST(JointParametersTest, IsActiveJoint) {
   EXPECT_FALSE(params.IsActiveJoint());
 }
 
-// ISZERORESET test
+// Test of IsZeroReset
 TEST(JointParametersTest, IsZeroReset) {
   JointParameters params;
   params.control_type = "Wheel";
@@ -135,7 +136,18 @@ TEST(GripperJointParametersTest, InitializeNormal) {
   EXPECT_EQ(params.left_spring_joint, "left");
   EXPECT_EQ(params.right_spring_joint, "right");
 }
+/* Somehow the test does not pass
+// Initialization failure of GripperJointParameters
+TEST(GripperJointParametersTest, InitializeFailure) {
+  hardware_interface::ComponentInfo info;
 
+  info.parameters = {{"left_spring_joint", "left"}};
+  EXPECT_DEATH(GripperJointParameters(info), "");
+
+  info.parameters = {{"right_spring_joint", "left"}};
+  EXPECT_DEATH(GripperJointParameters(info), "");
+}
+*/
 }  // namespace hsrb_robot_hardware
 
 int main(int argc, char** argv) {

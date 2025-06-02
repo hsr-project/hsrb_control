@@ -32,9 +32,9 @@ DAMAGE.
 
 #include <hardware_interface/handle.hpp>
 
-#include <hsrb_servomotor_protocol/exxx_common.hpp>
-#include <hsrb_servomotor_protocol/exxx_error_category.hpp>
-#include <hsrb_servomotor_protocol/exxx_warning_category.hpp>
+#include <tmc_exxx_servo_motor_protocol/exxx_common.hpp>
+#include <tmc_exxx_servo_motor_protocol/exxx_error_category.hpp>
+#include <tmc_exxx_servo_motor_protocol/exxx_warning_category.hpp>
 
 namespace {
 constexpr uint32_t kErrorCheckCycle = 1000;
@@ -42,7 +42,7 @@ constexpr uint32_t kErrorCheckCycle = 1000;
 
 namespace hsrb_robot_hardware {
 
-// Generation of SimpletRansmission
+// Generate SimpleTransmission
 std::shared_ptr<transmission_interface::SimpleTransmission> ConfigureTransmission(
     double reduction, double offset, JointValues::Ptr jnt, JointValues::Ptr act) {
   auto transmission = std::make_shared<transmission_interface::SimpleTransmission>(reduction, offset);
@@ -55,24 +55,24 @@ std::shared_ptr<transmission_interface::SimpleTransmission> ConfigureTransmissio
   return transmission;
 }
 
-// For initialization, writing the current location of the servo and writing to the command value
+// Read the current position of the servo and write it as a command value for initialization
 void ResetCommand(uint8_t drive_mode, JointCommunication::Ptr& comm, JointValues& act,
                   transmission_interface::Transmission& trans) {
   switch (drive_mode) {
-    case hsrb_servomotor_protocol::kDriveModePosition:
-    case hsrb_servomotor_protocol::kDriveModeActPositionAndActVelocity:
-    case hsrb_servomotor_protocol::kDriveModeImpedance: {
+    case tmc_exxx_servo_motor_protocol::kDriveModePosition:
+    case tmc_exxx_servo_motor_protocol::kDriveModeActPositionAndActVelocity:
+    case tmc_exxx_servo_motor_protocol::kDriveModeImpedance: {
       comm->GetCurrentPosition(kMotorAxis, act.pos);
       break;
     }
-    case hsrb_servomotor_protocol::kDriveModeJntPositionAndActVelocity:
-    case hsrb_servomotor_protocol::kDriveModeJntPositionAndJntVelocity: {
+    case tmc_exxx_servo_motor_protocol::kDriveModeJntPositionAndActVelocity:
+    case tmc_exxx_servo_motor_protocol::kDriveModeJntPositionAndJntVelocity: {
       comm->GetCurrentPosition(kOutputAxis, act.pos);
       break;
     }
-    // Write 0 at speed mode
-    case hsrb_servomotor_protocol::kDriveModeJntVelocity:
-    case hsrb_servomotor_protocol::kDriveModeVelocity: {
+    // Write 0 to speed in speed mode
+    case tmc_exxx_servo_motor_protocol::kDriveModeJntVelocity:
+    case tmc_exxx_servo_motor_protocol::kDriveModeVelocity: {
       act.vel = 0.0;
       break;
     }
@@ -105,6 +105,93 @@ void DiagnosticInfo::ResetStatus() {
   safety_alarm_status.Reset();
 }
 
+std::vector<hardware_interface::StateInterface> ParameterInfo::export_state_interfaces(const std::string& name) {
+  std::vector<hardware_interface::StateInterface> state_interfaces;
+
+  state_interfaces.emplace_back(hardware_interface::StateInterface(name, "reader/command_index", &read_command_index_));
+  state_interfaces.emplace_back(hardware_interface::StateInterface(name, "reader/has_command", &read_has_command_));
+  state_interfaces.emplace_back(hardware_interface::StateInterface(name, "reader/trial_num", &read_trial_num_));
+  state_interfaces.emplace_back(hardware_interface::StateInterface(name, "reader/value", &read_value_));
+  state_interfaces.emplace_back(hardware_interface::StateInterface(name, "reader/is_success", &read_is_success_));
+
+  state_interfaces.emplace_back(
+      hardware_interface::StateInterface(name, "writer/command_index", &write_command_index_));
+  state_interfaces.emplace_back(hardware_interface::StateInterface(name, "writer/has_command", &write_has_command_));
+  state_interfaces.emplace_back(hardware_interface::StateInterface(name, "writer/trial_num", &write_trial_num_));
+  state_interfaces.emplace_back(hardware_interface::StateInterface(name, "writer/is_success", &write_is_success_));
+
+  return state_interfaces;
+}
+
+std::vector<hardware_interface::CommandInterface> ParameterInfo::export_command_interfaces(const std::string& name) {
+  std::vector<hardware_interface::CommandInterface> command_interfaces;
+
+  command_interfaces.emplace_back(
+      hardware_interface::CommandInterface(name, "reader/command_index", &read_command_index_));
+  command_interfaces.emplace_back(hardware_interface::CommandInterface(name, "reader/has_command", &read_has_command_));
+  command_interfaces.emplace_back(hardware_interface::CommandInterface(name, "reader/trial_num", &read_trial_num_));
+
+  command_interfaces.emplace_back(
+      hardware_interface::CommandInterface(name, "writer/command_index", &write_command_index_));
+  command_interfaces.emplace_back(hardware_interface::CommandInterface(name, "writer/value", &write_value_));
+  command_interfaces.emplace_back(
+      hardware_interface::CommandInterface(name, "writer/has_command", &write_has_command_));
+  command_interfaces.emplace_back(hardware_interface::CommandInterface(name, "writer/trial_num", &write_trial_num_));
+
+  return command_interfaces;
+}
+
+/// Process of reading transient parameters
+bool ParameterInfo::ReadParameter(boost::system::error_code& error) {
+  if (read_has_command_ == 0) {
+    return false;
+  }
+  ++read_trial_num_;
+
+  const auto command_index = static_cast<int>(read_command_index_);
+  const auto command_name = comm_->GetCommandName(command_index);
+  error = comm_->ReadControlTableItem(command_name, read_value_);
+  if (error && error.value() == boost::system::errc::invalid_argument) {
+    // A non-existent parameter was specified
+    read_has_command_ = 0;
+    read_is_success_ = 0;
+  } else {
+    if (!error || (error.category() == tmc_exxx_servo_motor_protocol::ExxxWarningCategory())) {
+      // Successfully read
+      read_has_command_ = 0;
+      read_is_success_ = 1;
+    }
+    return true;
+  }
+  return false;
+}
+
+/// Process of writing transient parameters
+bool ParameterInfo::WriteParameter(boost::system::error_code& error) {
+  if (write_has_command_ == 1) {
+    ++write_trial_num_;
+
+    const int command_index = static_cast<int>(write_command_index_);
+    std::string command_name = comm_->GetCommandName(command_index);
+    error = comm_->WriteControlTableItem(command_name, write_value_, true);
+
+    if (error && error.value() == boost::system::errc::invalid_argument) {
+      // A non-existent parameter was specified
+      write_has_command_ = 0;
+      write_is_success_ = 0;
+    } else {
+      // CatchJointError(error);
+      if (!error || (error.category() == tmc_exxx_servo_motor_protocol::ExxxWarningCategory())) {
+        // Successfully written
+        write_has_command_ = 0;
+        write_is_success_ = 1;
+      }
+    }
+    return true;
+  }
+  return false;
+}
+
 ConnectionError::ConnectionError() : pool_(kErrorCheckCycle, false), count_(0), error_rate_(0.0) {}
 
 void ConnectionError::Update(const boost::system::error_code& error) {
@@ -131,7 +218,8 @@ std::vector<hardware_interface::StateInterface> ConnectionError::export_state_in
 
 ActiveJoint::ActiveJoint(const JointCommunication::Ptr& comm,
                          const JointParameters& params)
-    : comm_(comm), params_(params), drive_mode_(0), drive_mode_out_(0.0), command_drive_mode_(-1.0) {
+    : comm_(comm), params_(params), drive_mode_(0), drive_mode_out_(0.0), command_drive_mode_(-1.0),
+      jnt_cmd_last_vel_(0.0) {
   jnt_curr_ = std::make_shared<JointValues>(params.joint_name);
   act_curr_ = std::make_shared<JointValues>(params.joint_name);
   curr_transmission_ = ConfigureTransmission(
@@ -144,13 +232,18 @@ ActiveJoint::ActiveJoint(const JointCommunication::Ptr& comm,
 
   diag_info_ = std::make_shared<DiagnosticInfo>(params.motor_id);
   connection_error_ = std::make_shared<ConnectionError>();
+  param_info_ = std::make_shared<ParameterInfo>(comm_);
 }
 
 std::vector<hardware_interface::StateInterface> ActiveJoint::export_state_interfaces() {
+  // TODO(Takeshita) info_.state_interfaces[j].nameにposition等の名前が入っているが有効利用出来ていない
   std::vector<hardware_interface::StateInterface> state_interfaces;
   state_interfaces.emplace_back(jnt_curr_->GeneratePositionHandle<hardware_interface::StateInterface>());
   state_interfaces.emplace_back(jnt_curr_->GenerateVelocityHandle<hardware_interface::StateInterface>());
   state_interfaces.emplace_back(jnt_curr_->GenerateEffortHandle<hardware_interface::StateInterface>());
+  state_interfaces.emplace_back(jnt_curr_->GenerateMrPosHandle<hardware_interface::StateInterface>());
+  state_interfaces.emplace_back(jnt_curr_->GenerateAvagoPosHandle<hardware_interface::StateInterface>());
+
   state_interfaces.emplace_back(
       hardware_interface::StateInterface(params_.joint_name, "current_drive_mode", &drive_mode_out_));
 
@@ -160,6 +253,10 @@ std::vector<hardware_interface::StateInterface> ActiveJoint::export_state_interf
   auto connection_error_interfaces = connection_error_->export_state_interfaces(params_.joint_name);
   std::move(connection_error_interfaces.begin(), connection_error_interfaces.end(),
             std::back_inserter(state_interfaces));
+
+  auto param_interfaces = param_info_->export_state_interfaces(params_.joint_name);
+  std::move(param_interfaces.begin(), param_interfaces.end(), std::back_inserter(state_interfaces));
+
   return state_interfaces;
 }
 
@@ -169,6 +266,10 @@ std::vector<hardware_interface::CommandInterface> ActiveJoint::export_command_in
   command_interfaces.emplace_back(jnt_cmd_->GenerateVelocityHandle<hardware_interface::CommandInterface>());
   command_interfaces.emplace_back(
       hardware_interface::CommandInterface(params_.joint_name, "command_drive_mode", &command_drive_mode_));
+
+  auto param_interfaces = param_info_->export_command_interfaces(params_.joint_name);
+  std::move(param_interfaces.begin(), param_interfaces.end(), std::back_inserter(command_interfaces));
+
   return command_interfaces;
 }
 
@@ -182,7 +283,7 @@ void ActiveJoint::start() {
   comm_->ResetVelocityLimit(params_.velocity_limit);
   ResetCommand(drive_mode_, comm_, *act_cmd_, *cmd_transmission_);
   if (params_.IsZeroReset()) {
-    // Zero reset when the angle of the wheel axis is launched
+    // Zero reset the angle of the wheel axle at startup
     comm_->ResetPosition();
   }
 }
@@ -193,19 +294,26 @@ void ActiveJoint::stop() {
 
 void ActiveJoint::read() {
   JointCommunication::ReadValues values;
-  const auto error = comm_->Read(values);
+  boost::system::error_code error = comm_->Read(values);
   UpdateErrorStatus(error);
-  // Don't update the present because the value is not read when a system error occurs
+  // Do not update the current value when a system error occurs because the value cannot be read
   if (error && error.category() == boost::system::system_category()) {
     return;
+  }
+
+  bool result = param_info_->ReadParameter(error);
+  if (result) {
+    if (error && error.value() != boost::system::errc::invalid_argument) {
+      UpdateErrorStatus(error);
+    }
   }
 
   drive_mode_ = static_cast<uint8_t>(values.drive_mode);
   drive_mode_out_ = static_cast<double>(drive_mode_);
 
   switch (drive_mode_) {
-    case hsrb_servomotor_protocol::kDriveModeJntPositionAndJntVelocity:
-    case hsrb_servomotor_protocol::kDriveModeJntPositionAndActVelocity:
+    case tmc_exxx_servo_motor_protocol::kDriveModeJntPositionAndJntVelocity:
+    case tmc_exxx_servo_motor_protocol::kDriveModeJntPositionAndActVelocity:
       act_curr_->pos = values.joint_calc_outaxis_correct_position;
       act_curr_->vel = values.motor_outaxis_velocity;
       break;
@@ -214,36 +322,49 @@ void ActiveJoint::read() {
       act_curr_->vel = values.motor_outaxis_velocity;
       break;
   }
+
+  act_curr_->mr_pos = values.motor_outaxis_position;
+  act_curr_->avago_pos = values.joint_calc_outaxis_correct_position;
+
   act_curr_->eff = values.current / params_.motor_to_joint_gear_ratio * params_.torque_constant;
   diag_info_->temperature = values.temperature;
   diag_info_->current = values.current;
 
   curr_transmission_->actuator_to_joint();
 
-  // Processing to keep the robot from moving when the controller is unloaded
-  // Read-> Update-> Write will be processed in the end of READ, so reset the real -time loop at the end of READ.
+  // Process to prevent the robot from continuing to move when the controller is unloaded
+  // Since the real-time loop proceeds in the order of Read -> update -> Write, reset at the end of Read
   jnt_cmd_->vel = 0.0;
   diag_info_->ExportStatus();
 }
 
-void ActiveJoint::write() {
+void ActiveJoint::write(const rclcpp::Duration& period) {
   diag_info_->ResetStatus();
 
+  boost::system::error_code error;
+
+  bool result = param_info_->WriteParameter(error);
+  if (result) {
+    if (error && error.value() != boost::system::errc::invalid_argument) {
+      UpdateErrorStatus(error);
+    }
+  }
+
   jnt_cmd_->pos = std::max(params_.position_min, std::min(params_.position_max, jnt_cmd_->pos));
+  LimitJointVelocityCommand(period);
   cmd_transmission_->joint_to_actuator();
 
-  boost::system::error_code error;
   switch (drive_mode_) {
-    case hsrb_servomotor_protocol::kDriveModeVelocity:
-    case hsrb_servomotor_protocol::kDriveModeJntVelocity: {
+    case tmc_exxx_servo_motor_protocol::kDriveModeVelocity:
+    case tmc_exxx_servo_motor_protocol::kDriveModeJntVelocity: {
       error = comm_->WriteCommandVelocity(act_cmd_->vel);
       break;
     }
-    case hsrb_servomotor_protocol::kDriveModePosition:
-    case hsrb_servomotor_protocol::kDriveModeActPositionAndActVelocity:
-    case hsrb_servomotor_protocol::kDriveModeJntPositionAndJntVelocity:
-    case hsrb_servomotor_protocol::kDriveModeJntPositionAndActVelocity:
-    case hsrb_servomotor_protocol::kDriveModeImpedance: {
+    case tmc_exxx_servo_motor_protocol::kDriveModePosition:
+    case tmc_exxx_servo_motor_protocol::kDriveModeActPositionAndActVelocity:
+    case tmc_exxx_servo_motor_protocol::kDriveModeJntPositionAndJntVelocity:
+    case tmc_exxx_servo_motor_protocol::kDriveModeJntPositionAndActVelocity:
+    case tmc_exxx_servo_motor_protocol::kDriveModeImpedance: {
       error = comm_->WriteCommandPosition(act_cmd_->pos);
       break;
     }
@@ -253,7 +374,7 @@ void ActiveJoint::write() {
   }
   UpdateErrorStatus(error);
 
-  // Rewrite of control mode
+  // Rewrite control mode
   auto command_drive_mode = static_cast<int8_t>(command_drive_mode_);
   if (command_drive_mode >= 0) {
     UpdateErrorStatus(comm_->SetDriveMode(static_cast<uint8_t>(command_drive_mode)));
@@ -264,11 +385,13 @@ void ActiveJoint::write() {
 void ActiveJoint::UpdateErrorStatus(const boost::system::error_code& error) {
   connection_error_->Update(error);
 
-  if (error.category() == hsrb_servomotor_protocol::ExxxWarningCategory()) {
+  // TODO(Takeshita) illegal_byte_sequenceとvalue_too_largeも扱う
+  // TODO(Takeshita) alarm, safety_alarm読み取り失敗時のエラー処理
+  if (error.category() == tmc_exxx_servo_motor_protocol::ExxxWarningCategory()) {
     diag_info_->warning_status.Update(static_cast<uint16_t>(error.value()) &
-                                      ~hsrb_servomotor_protocol::exxx_warning_code::kExxxWarningCodeAlarmStatus);
+                                      ~tmc_exxx_servo_motor_protocol::exxx_warning_code::kExxxWarningCodeAlarmStatus);
 
-    if (error.value() & hsrb_servomotor_protocol::exxx_warning_code::kExxxWarningCodeAlarmStatus) {
+    if (error.value() & tmc_exxx_servo_motor_protocol::exxx_warning_code::kExxxWarningCodeAlarmStatus) {
       {
         double error_status = 0.0;
         const auto alarm_error = comm_->ReadAlarm(error_status);
@@ -285,6 +408,30 @@ void ActiveJoint::UpdateErrorStatus(const boost::system::error_code& error) {
       }
     }
   }
+}
+
+bool ActiveJoint::ResetEncoderPosition() {
+  boost::system::error_code error = comm_->ResetOutputEncoder();
+  UpdateErrorStatus(error);
+  if (error && ((error.category() == boost::system::system_category()) ||
+                ((error.category() == tmc_exxx_servo_motor_protocol::ExxxWarningCategory()) &&
+                 (error.value() &
+                  tmc_exxx_servo_motor_protocol::exxx_warning_code::ExxxWarningCode::kExxxWarningCodeAvago2MrFail)))) {
+    return false;
+  }
+  return true;
+}
+
+void ActiveJoint::LimitJointVelocityCommand(const rclcpp::Duration& period) {
+  if (drive_mode_ == tmc_exxx_servo_motor_protocol::kDriveModeVelocity ||
+      drive_mode_ == tmc_exxx_servo_motor_protocol::kDriveModeJntVelocity) {
+    const double dt = period.seconds();
+    const double vel_high = jnt_cmd_last_vel_ + params_.acceleration_limit * dt;
+    const double vel_low = jnt_cmd_last_vel_ - params_.acceleration_limit * dt;
+    const double saturated_vel = std::clamp(jnt_cmd_->vel, vel_low, vel_high);
+    jnt_cmd_->vel = std::clamp(saturated_vel, -params_.velocity_limit, params_.velocity_limit);
+  }
+  jnt_cmd_last_vel_ = jnt_cmd_->vel;
 }
 
 GripperActiveJoint::GripperActiveJoint(const GripperCommunication::Ptr& comm,
@@ -319,16 +466,27 @@ std::vector<hardware_interface::CommandInterface> GripperActiveJoint::export_com
       hardware_interface::CommandInterface(params_.joint_name, "command_force", &force_cmd_));
   command_interfaces.emplace_back(grasping_flag_cmd_.GenerateHandle<hardware_interface::CommandInterface>(
       params_.joint_name, "command_grasping_flag"));
+
+  auto param_interfaces = param_info_->export_command_interfaces(params_.joint_name);
+  std::move(param_interfaces.begin(), param_interfaces.end(), std::back_inserter(command_interfaces));
+
   return command_interfaces;
 }
 
 void GripperActiveJoint::read() {
   GripperCommunication::GripperValues values;
-  const auto error = gripper_comm_->Read(values);
-  connection_error_->Update(error);
-  // Don't update the present because the value is not read when a system error occurs
+  boost::system::error_code error = gripper_comm_->Read(values);
+  UpdateErrorStatus(error);
+  // Do not update the current value when a system error occurs because the value cannot be read
   if (error && error.category() == boost::system::system_category()) {
     return;
+  }
+
+  bool result = param_info_->ReadParameter(error);
+  if (result) {
+    if (error && error.value() != boost::system::errc::invalid_argument) {
+      UpdateErrorStatus(error);
+    }
   }
 
   drive_mode_ = static_cast<uint8_t>(values.drive_mode);
@@ -348,16 +506,28 @@ void GripperActiveJoint::read() {
   jnt_curr_right_->eff = values.hand_right_force;
 
   curr_transmission_->actuator_to_joint();
+
+  diag_info_->ExportStatus();
 }
 
-void GripperActiveJoint::write() {
+void GripperActiveJoint::write(const rclcpp::Duration& period) {
+  diag_info_->ResetStatus();
+
   cmd_transmission_->joint_to_actuator();
 
   boost::system::error_code error;
+
+  bool result = param_info_->WriteParameter(error);
+  if (result) {
+    if (error && error.value() != boost::system::errc::invalid_argument) {
+      UpdateErrorStatus(error);
+    }
+  }
+
   switch (drive_mode_) {
-    case hsrb_servomotor_protocol::kDriveModeHandGrasp: {
-      // With the grip -in flags are not set,
-      // Process only when there is a flag set request
+    case tmc_exxx_servo_motor_protocol::kDriveModeHandGrasp: {
+      // When the grip flag is not set,
+      // Only process when there is a flag set request
       if (grasping_flag_cmd_.Get() && !grasping_flag_curr_.Get()) {
         error = gripper_comm_->WriteGraspingFlag(true);
       }
@@ -367,11 +537,11 @@ void GripperActiveJoint::write() {
       error = gripper_comm_->WriteCommandEffort(effort_cmd_);
       break;
     }
-    case hsrb_servomotor_protocol::kDriveModeHandPosition: {
+    case tmc_exxx_servo_motor_protocol::kDriveModeHandPosition: {
       error = comm_->WriteCommandPosition(act_cmd_->pos);
       break;
     }
-    case hsrb_servomotor_protocol::kDriveModeHandSE: {
+    case tmc_exxx_servo_motor_protocol::kDriveModeHandSE: {
       error = gripper_comm_->WriteCommandForce(force_cmd_);
       break;
     }
@@ -381,7 +551,7 @@ void GripperActiveJoint::write() {
   }
   connection_error_->Update(error);
 
-  // Rewrite of control mode
+  // Rewrite control mode
   auto command_drive_mode = static_cast<int8_t>(command_drive_mode_);
   if (command_drive_mode >= 0) {
     connection_error_->Update(comm_->SetDriveMode(static_cast<uint8_t>(command_drive_mode)));

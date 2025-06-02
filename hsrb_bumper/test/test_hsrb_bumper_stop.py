@@ -1,31 +1,29 @@
-'''
-Copyright (c) 2024 TOYOTA MOTOR CORPORATION
-All rights reserved.
-Redistribution and use in source and binary forms, with or without
-modification, are permitted (subject to the limitations in the disclaimer
-below) provided that the following conditions are met:
-* Redistributions of source code must retain the above copyright notice, this
-  list of conditions and the following disclaimer.
-* Redistributions in binary form must reproduce the above copyright notice,
-  this list of conditions and the following disclaimer in the documentation
-  and/or other materials provided with the distribution.
-* Neither the name of the copyright holder nor the names of its contributors may be used
-  to endorse or promote products derived from this software without specific
-  prior written permission.
-NO EXPRESS OR IMPLIED LICENSES TO ANY PARTY'S PATENT RIGHTS ARE GRANTED BY THIS
-LICENSE. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
-THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
-LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
-CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
-GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
-HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
-LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
-OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
-DAMAGE.
-'''
 #! /usr/bin/env python3
+# Copyright (c) 2024 TOYOTA MOTOR CORPORATION
+# All rights reserved.
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted (subject to the limitations in the disclaimer
+# below) provided that the following conditions are met:
+# * Redistributions of source code must retain the above copyright notice, this
+#   list of conditions and the following disclaimer.
+# * Redistributions in binary form must reproduce the above copyright notice,
+#   this list of conditions and the following disclaimer in the documentation
+#   and/or other materials provided with the distribution.
+# * Neither the name of the copyright holder nor the names of its contributors may be used
+#   to endorse or promote products derived from this software without specific
+#   prior written permission.
+# NO EXPRESS OR IMPLIED LICENSES TO ANY PARTY'S PATENT RIGHTS ARE GRANTED BY THIS
+# LICENSE. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+# "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+# THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+# LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+# CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+# GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+# HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+# LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+# OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
+# DAMAGE.
 u"""hsrb_bumper node test"""
 import threading
 import time
@@ -80,7 +78,7 @@ class TestHsrbBumperStopNode(unittest.TestCase):
         rclpy.shutdown()
 
     def setUp(self):
-        # Sleep for adjusting the timing of node launch, it may not work well if you pull it out.
+        # Sleep for adjusting node launch timing; it may not work properly without it.
         time.sleep(0.5)
         self.node = rclpy.create_node("hsrb_bumper_stop_test")
 
@@ -136,37 +134,37 @@ class TestHsrbBumperStopNode(unittest.TestCase):
         return False
 
     def test_normal_without_bumper_on(self):
-        u"""Testing in a standby state where the bumper is not pressed"""
+        u"""Test for the bumper not being pressed, in standby mode"""
         rate = self.node.create_rate(10)
         for var in range(0, 10):
             self.front_publish(False)
             self.rear_publish(False)
             rate.sleep()
-        # DIAG Level is OK or test
+        # Test if the level of diag is OK
         self.assertTrue(self.wait_for_target_topic(DiagnosticStatus.OK))
 
     def _test_normal_impl(self, controller_list, message="All joints are stopped by bumper"):
-        # DIAG test
+        # Test of diag
         self.assertTrue(self.wait_for_target_topic(
             DiagnosticStatus.ERROR, message=message))
-        # Testing whether Switch_controller is called as expected
+        # Test if switch_controller is called as expected
         self.assertEqual(set(self.sw_service_req.stop_controllers), set(controller_list))
         self.assertEqual(self.sw_service_req.start_controllers, list([]))
 
-        # Return (RESET) test
+        # Test of recovery (reset)
         self.switch_service_response = True
         self.reset_service.wait_for_service(timeout_sec=_ROS_CONN_TIMEOUT)
         self.reset_service.call(Empty.Request())
 
-        # DIAG test
+        # Test of diag
         self.assertTrue(self.wait_for_target_topic(DiagnosticStatus.OK))
-        # Testing whether Switch_controller is called as expected
+        # Test if switch_controller is called as expected
         self.assertEqual(len(self.sw_service_req.start_controllers), len(controller_list))
         self.assertEqual(set(self.sw_service_req.start_controllers), set(controller_list))
         self.assertEqual(self.sw_service_req.stop_controllers, list([]))
 
     def test_normal_with_front_bumper_on(self, target_controller_list):
-        u"""Only FR bumper is ON once"""
+        u"""Only Fr bumper goes On once"""
         rate = self.node.create_rate(10)
         for var in range(0, 6):
             if var == 2:
@@ -180,7 +178,7 @@ class TestHsrbBumperStopNode(unittest.TestCase):
         self._test_normal_impl(target_controller_list)
 
     def test_normal_with_rear_bumper_on(self, target_controller_list):
-        u"""RR bumper only once"""
+        u"""Only Rr bumper goes On once"""
         rate = self.node.create_rate(10)
         for var in range(0, 6):
             if var == 2:
@@ -194,7 +192,7 @@ class TestHsrbBumperStopNode(unittest.TestCase):
         self._test_normal_impl(target_controller_list)
 
     def test_normal_with_bumper_chattering(self, target_controller_list):
-        u"""FR bumper repeats on and off"""
+        u"""Fr bumper repeatedly turns On and Off"""
         rate = self.node.create_rate(10)
         for var in range(0, 6):
             if (var % 2) == 0:
@@ -208,7 +206,7 @@ class TestHsrbBumperStopNode(unittest.TestCase):
         self._test_normal_impl(target_controller_list)
 
     def test_fail_to_stop_controller(self, target_controller_list):
-        u"""Will the diager appear when the Contora stops stopping?"""
+        u"""Check if diag appears when failing to stop the controller"""
         self.switch_service_response = False
         rate = self.node.create_rate(10)
         for var in range(0, 6):

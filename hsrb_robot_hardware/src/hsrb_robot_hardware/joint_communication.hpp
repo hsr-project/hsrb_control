@@ -34,9 +34,9 @@ DAMAGE.
 #include <string>
 #include <vector>
 
-#include <hsrb_servomotor_protocol/control_table.hpp>
-#include <hsrb_servomotor_protocol/control_table_item_descriptor.hpp>
-#include <hsrb_servomotor_protocol/dynamixelish_protocol.hpp>
+#include <tmc_exxx_servo_motor_protocol/control_table.hpp>
+#include <tmc_exxx_servo_motor_protocol/control_table_item_descriptor.hpp>
+#include <tmc_exxx_servo_motor_protocol/dynamixelish_protocol.hpp>
 
 namespace hsrb_robot_hardware {
 
@@ -45,12 +45,13 @@ boost::system::error_code TryWithRetry(
     uint32_t retry);
 
 bool ReadHash(
-    const std::shared_ptr<hsrb_servomotor_protocol::IDynamixelishProtocol>& protocol, uint8_t id,
+    const std::shared_ptr<tmc_exxx_servo_motor_protocol::IDynamixelishProtocol>& protocol, uint8_t id,
     std::vector<uint8_t>& control_table_hash_out, std::vector<uint8_t>& firmware_hash_out);
 
 bool LoadControlTable(
-    const std::shared_ptr<hsrb_servomotor_protocol::IDynamixelishProtocol>& protocol, uint8_t id,
-    const std::string& package_path, std::shared_ptr<hsrb_servomotor_protocol::ControlTable>& table_out);
+    const std::shared_ptr<tmc_exxx_servo_motor_protocol::IDynamixelishProtocol>& protocol, uint8_t id,
+    const std::string& package_path, std::shared_ptr<tmc_exxx_servo_motor_protocol::ControlTable>& table_out,
+    std::string& table_path);
 
 enum JointAxis {
   kOutputAxis,
@@ -62,21 +63,22 @@ class JointCommunication {
   using Ptr = std::shared_ptr<JointCommunication>;
 
   JointCommunication() = default;
-  JointCommunication(uint8_t act_id, const std::shared_ptr<hsrb_servomotor_protocol::IDynamixelishProtocol>& protocol,
-                     const std::shared_ptr<hsrb_servomotor_protocol::ControlTable>& table);
+  JointCommunication(uint8_t act_id,
+                     const std::shared_ptr<tmc_exxx_servo_motor_protocol::IDynamixelishProtocol>& protocol,
+                     const std::shared_ptr<tmc_exxx_servo_motor_protocol::ControlTable>& table);
   virtual ~JointCommunication() {}
 
   virtual bool ReadHash(std::vector<uint8_t>& control_table_hash_out, std::vector<uint8_t>& firmware_hash_out);
   virtual bool ReadHash(std::string& control_table_hash_out, std::string& firmware_hash_out);
 
-  // Do not use in a group of retry functions for initialization, in regular communication
+  // Group of functions with retries for initialization, do not use for periodic communication
   virtual void ResetAlarm();
   virtual void ResetDriveMode(uint8_t drive_mode);
   virtual void ResetVelocityLimit(double limit);
   virtual void GetCurrentPosition(JointAxis joint_axis, double& position_out);
   virtual void ResetPosition();
 
-  // Regular communication
+  // For periodic communication
   struct ReadValues {
     double temperature;
     double current;
@@ -94,21 +96,22 @@ class JointCommunication {
   virtual boost::system::error_code ReadAlarm(double& alarm_out);
   virtual boost::system::error_code ReadSafetyAlarm(double& alarm_out);
 
-  // For exchanges other than regular communication
+  // For interactions other than periodic communication
   virtual boost::system::error_code SetDriveMode(uint8_t drive_mode);
   virtual boost::system::error_code WriteControlTableItem(const std::string& name, double value, bool do_sync);
   virtual boost::system::error_code ReadControlTableItem(const std::string& name, double& value);
   virtual boost::system::error_code ResetOutputEncoder();
+  virtual std::string GetCommandName(const int index);
 
  protected:
   uint8_t act_id_;
-  std::shared_ptr<hsrb_servomotor_protocol::IDynamixelishProtocol> protocol_;
-  std::shared_ptr<hsrb_servomotor_protocol::ControlTable> table_;
+  std::shared_ptr<tmc_exxx_servo_motor_protocol::IDynamixelishProtocol> protocol_;
+  std::shared_ptr<tmc_exxx_servo_motor_protocol::ControlTable> table_;
 
   void ValidateControlTableVersion();
 
   // Control table
-  typedef hsrb_servomotor_protocol::ControlTableItemDescriptor TableItem;
+  typedef tmc_exxx_servo_motor_protocol::ControlTableItemDescriptor TableItem;
   std::map<std::string, TableItem::ConstPtr> items_;
   std::vector<TableItem::ConstPtr> items_to_read_;
 
@@ -125,15 +128,15 @@ class GripperCommunication : public JointCommunication {
 
   GripperCommunication() = default;
   GripperCommunication(uint8_t act_id,
-                       const std::shared_ptr<hsrb_servomotor_protocol::IDynamixelishProtocol>& protocol,
-                       const std::shared_ptr<hsrb_servomotor_protocol::ControlTable>& table)
+                       const std::shared_ptr<tmc_exxx_servo_motor_protocol::IDynamixelishProtocol>& protocol,
+                       const std::shared_ptr<tmc_exxx_servo_motor_protocol::ControlTable>& table)
       : JointCommunication(act_id, protocol, table) {
     InitItemDescriptors();
     InitItemToRead();
   }
   virtual ~GripperCommunication() {}
 
-  // Regular communication
+  // For periodic communication
   struct GripperValues {
     double temperature;
     double current;
