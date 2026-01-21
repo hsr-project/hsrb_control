@@ -81,7 +81,7 @@ struct JointValues {
   }
 };
 
-// In ros2_control, only double types can be exchanged, so define a util class to handle int (bit sequence)
+// Since only double type can be exchanged in ros2_control, define a util class to handle int (bit sequence)
 template<typename Type>
 class AlarmStatus {
  public:
@@ -137,7 +137,7 @@ class ConnectionError {
   double error_rate_;
 };
 
-// In ros2_control, only double types can be exchanged, so define a util class to handle bool types
+// Since only double type can be exchanged in ros2_control, define a util class to handle bool type
 class BoolValue {
  public:
   BoolValue() { Set(false); }
@@ -189,7 +189,7 @@ struct ParameterInfo {
   std::shared_ptr<JointCommunication> comm_;
 };
 
-// Drive shaft control class
+// Drive axis control class
 class ActiveJoint {
  public:
   using Ptr = std::shared_ptr<ActiveJoint>;
@@ -197,14 +197,14 @@ class ActiveJoint {
   ActiveJoint(const JointCommunication::Ptr& comm, const JointParameters& params);
   virtual ~ActiveJoint() = default;
 
-  // Aligning with function names of hardware_interface::SystemInterface
+  // Matching the function names of hardware_interface::SystemInterface
   virtual std::vector<hardware_interface::StateInterface> export_state_interfaces();
   virtual std::vector<hardware_interface::CommandInterface> export_command_interfaces();
 
   virtual void start();
   virtual void stop();
   virtual void read();
-  virtual void write(const rclcpp::Duration& period);
+  virtual void write();
 
   std::string joint_name() const { return params_.joint_name; }
   bool ResetEncoderPosition();
@@ -215,12 +215,12 @@ class ActiveJoint {
   JointCommunication::Ptr comm_;
   JointParameters params_;
 
-  // Since branching in the switch statement based on drive_mode is also present, an int type is desirable
-  // However, since StateInterface receives a pointer to double, prepare a double
+  // Since there are also branches in the switch statement depending on drive_mode, int type is preferable
+  // However, since StateInterface receives a double pointer, prepare double as well
   int8_t drive_mode_;
   double drive_mode_out_;
-  // If command_drive_mode is a negative value, there is no command value
-  // It would be good to use optional, but it's not possible to pass it to CommandInterface, so can't be helped
+  // If command_drive_mode is a negative value, it is considered as no command value
+  // It would be nice to use optional, but it can't be passed to CommandInterface, so it can't be helped
   double command_drive_mode_;
 
   JointValues::Ptr jnt_curr_;
@@ -234,10 +234,6 @@ class ActiveJoint {
   DiagnosticInfo::Ptr diag_info_;
   ConnectionError::Ptr connection_error_;
   ParameterInfo::Ptr param_info_;
-
- private:
-  void LimitJointVelocityCommand(const rclcpp::Duration& period);
-  double jnt_cmd_last_vel_;
 };
 
 // Gripper control class
@@ -253,7 +249,7 @@ class GripperActiveJoint : public ActiveJoint {
   std::vector<hardware_interface::CommandInterface> export_command_interfaces() override;
 
   void read() override;
-  void write(const rclcpp::Duration& period) override;
+  void write() override;
 
  private:
   GripperCommunication::Ptr gripper_comm_;

@@ -24,23 +24,23 @@
 # OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 # DAMAGE.
 # -*- coding: utf-8 -*-
-u"""angle_sensors_alignment Joint angle position adjustment
+u"""angle_sensors_alignment Joint Angle Position Adjustment
 
-An action to synchronize joint encoders and motor encoders at a specific position
-Provide a node.
+Action to synchronize joint encoder and motor encoder at a specific position
+Providing node.
 
-In HSR-Beetle, to ensure reproducibility of joint angles, neck joints and elevation, etc. are once moved to a predefined position
-Therefore, it is necessary to resynchronize the joint angles. This is the node that calls the service according to the settings.
+In HSR-Beetle, to ensure reproducibility of joint angles, the neck joint and elevation need to be moved to a predetermined position
+and the joint angles need to be resynchronized there. This is a node that calls the service according to the settings.
 
 When the service is called, the following operations are performed. (joint_name) represents the joint name.
-1. Obtain joints for which (joint_name).need_alignment is True
+1. Obtain joints where (joint_name).need_alignment is True
 2. Obtain (joint_name).alignment_pos
-3. Change to (joint_name).alignment_mode
-4. Retrieve joint_state, replace joints for which need_alignment is True with alignment_pos,
-   Call /xxx_controller/follow_trajectory action
-5. Call initialize_actuator_encoder. * In machine No. 34, it causes vibration, so it is currently commented out
+3. Change to (joint_name).alignment_mode.
+4. Obtain joint_state, replace joints where need_alignment is True with alignment_pos, and
+   call /xxx_controller/follow_trajectory action
+5. Call initialize_actuator_encoder. * It vibrates on unit 34, so currently commented out
 6. Change to (joint_name).default_drive_mode
-7. If any of these sequences fail, return False; if all succeed, return True
+7. If any of these flows fail, return False, if all succeed, return True
 """
 import threading
 import time
@@ -77,10 +77,10 @@ class AngleSensorAlignmentError(Exception):
 
 
 class AngleSensorsAlignment(Node):
-    u"""A class that provides the encoder synchronization service"""
+    u"""Class providing encoder synchronization service"""
 
     def __init__(self, node_name, executor):
-        u"""Parameter retrieval and action, topic setting
+        u"""Parameter acquisition and action, topic setting
 
         Keyword argument:
 
@@ -181,7 +181,7 @@ class AngleSensorsAlignment(Node):
             raise AngleSensorAlignmentError('cannot change drive mode')
 
     def _align_joint_and_actuator(self):
-        u"""Call the synchronization service for actuator encoders and joint encoders
+        u"""Call synchronization service for actuator encoder and joint encoder
 
         Keyword argument:
 
@@ -204,10 +204,10 @@ class AngleSensorsAlignment(Node):
             raise AngleSensorAlignmentError('cannot init actuator encorder.')
 
     def _change_to_alignment_pose(self, trajectory_controller):
-        u"""Call the posture transition controller.
+        u"""Call posture transition controller.
 
-        Joints defined in alignment_joints are provided specified joint angles,
-        Joints that are not defined are kept at current values
+        Joints defined in alignment_joints are given specified joint angles, and
+        joints not defined are given current values
 
         Keyword argument:
         trajectory_controller -- Joint trajectory controller
@@ -227,7 +227,7 @@ class AngleSensorsAlignment(Node):
             trajectory_controller + '.joints').value
         goal_point = JointTrajectoryPoint()
         for joint in goal.trajectory.joint_names:
-            # If in alignment_joints, insert alignment_pos; otherwise, insert joint_state
+            # If in alignment_joints, put alignment_pos, otherwise put joint_state
             if joint in self._alignment_joints:
                 goal_point.positions.append(self._alignment_joints[joint][0])
                 goal_point.velocities.append(0.0)
@@ -279,10 +279,10 @@ class AngleSensorsAlignment(Node):
         return
 
     def _align_callback(self, goal_handle):
-        u"""/align_angle_sensor Callback for action
+        u"""/align_angle_sensor Action callback
 
         Keyword argument:
-        goal -- Goal of the action
+        goal -- Action goal
 
         Returns: None
         """
@@ -305,7 +305,7 @@ class AngleSensorsAlignment(Node):
             goal_handle.publish_feedback(self._feedback)
             time.sleep(TRANSFER_TIME)
 
-            # NOTE: It causes vibration in machine No. 34.
+            # NOTE: It vibrates on unit 34.
             # self._align_joint_and_actuator()
             self._feedback.percent_complete = 80.0
             goal_handle.publish_feedback(self._feedback)

@@ -54,7 +54,7 @@ CallbackReturn HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Grip
     return CallbackReturn::ERROR;
   }
 
-  // Read parameters
+  // Load parameters
   std::vector<JointParameters> joint_param_seq;
   for (const auto& joint_info : info_.joints) {
     joint_param_seq.push_back(JointParameters(nh, joint_info));
@@ -84,7 +84,7 @@ CallbackReturn HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Grip
     return CallbackReturn::ERROR;
   }
 
-  // Set the path of the control table
+  // Set path for control table
   nh->declare_parameter<std::string>("control_table_path", table_path);
 
   // Initialize joints
@@ -105,7 +105,7 @@ CallbackReturn HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Grip
       std::bind(&HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Gripper>::InitActuatorEncorderCallback,
                 this, std::placeholders::_1, std::placeholders::_2));
 
-  // Generate threads for spinning
+  // Create thread for spin
   do_interrupt_ = false;
   spinner_ = std::thread(
     std::bind(&HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Gripper>::spin_some_thread,
@@ -173,8 +173,8 @@ template<class Network, class Protocol, class JointComm, class GripperComm, clas
 hardware_interface::return_type HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Gripper>::write(
     const rclcpp::Time& time, const rclcpp::Duration& period) {
   for (auto joint : active_joints_) {
-    joint->write(period);
-    // If encoder initialization is requested, search for the requested axis
+    joint->write();
+    // If there is a request for encoder initialization, search for the requested axis
     // Call AvagoAvePos instruction
     if (is_reset_requested_) {
       if (std::find(reset_joints_names_.begin(), reset_joints_names_.end(), joint->joint_name()) !=
@@ -189,8 +189,8 @@ hardware_interface::return_type HsrbHwBase<Network, Protocol, JointComm, Gripper
 }
 
 /// Synchronize joint angle encoder and actuator encoder
-/// Set that the service was called on the cue
-/// Return success_init_act_ with results
+/// Set that the service was called in the cue, and
+/// Return success_init_act_ with the result
 /// @param req Request
 /// @param res Response
 template<class Network, class Protocol, class JointComm, class GripperComm, class Joint, class Gripper>

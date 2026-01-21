@@ -81,7 +81,6 @@ JointParameters::JointParameters(const rclcpp::Node::SharedPtr& nh, const hardwa
   default_drive_mode = ExtractIntParameter(info, "drive_mode");
   reduction = ExtractDoubleParameter(info, "reduction");
   velocity_limit = ExtractDoubleParameter(info, "velocity_limit");
-  acceleration_limit = ExtractDoubleParameter(info, "acceleration_limit");
   motor_to_joint_gear_ratio = ExtractDoubleParameter(info, "gear_ratio");
   torque_constant = ExtractDoubleParameter(info, "torque_constant");
 
@@ -107,7 +106,7 @@ bool JointParameters::IsActiveJoint() const {
 }
 
 bool JointParameters::IsZeroReset() const {
-  // In the case of a wheel, the axle angle is reset to zero during startup
+  // In the case of Wheel, the angle of the wheel axis is zero-reset during startup
   return control_type == "Wheel";
 }
 

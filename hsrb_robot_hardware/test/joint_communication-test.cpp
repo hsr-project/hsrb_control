@@ -25,7 +25,7 @@ LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
 OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGE.
 */
-/// @brief Test class for joint communication
+/// @brief Test class for communication with joints
 #include <string>
 #include <vector>
 
@@ -96,7 +96,7 @@ void JointCommunicationTest::Reset(const std::string& control_table_csv) {
   auto table = std::make_shared<tmc_exxx_servo_motor_protocol::ControlTable>();
   table->Load(control_table_csv);
 
-  // Needed because there is a hash value check in the JointCommunication constructor
+  // Necessary because there is a hash value check in the JointCommunication constructor
   EXPECT_CALL(*mock_protocol_, ReadHash(kActId, testing::_, testing::_))
       .Times(1)
       .WillRepeatedly(
@@ -106,7 +106,7 @@ void JointCommunicationTest::Reset(const std::string& control_table_csv) {
   joint_communication_ = std::make_shared<JointCommunication>(kActId, mock_protocol_, table);
 }
 
-// Normal operation of ReadHash
+// Normal case for ReadHash
 TEST_F(JointCommunicationTest, ReadHashNormal) {
   EXPECT_CALL(*mock_protocol_, ReadHash(kActId, testing::_, testing::_))
       .WillRepeatedly(
@@ -133,7 +133,7 @@ TEST_F(JointCommunicationTest, ReadHashNormal) {
   EXPECT_EQ(firmware_hash_str, "0304");
 }
 
-// Retry of ReadHash
+// Retry for ReadHash
 TEST_F(JointCommunicationTest, ReadHashRetry) {
   EXPECT_CALL(*mock_protocol_, ReadHash(kActId, testing::_, testing::_))
       .Times(4)
@@ -153,9 +153,9 @@ TEST_F(JointCommunicationTest, ReadHashRetry) {
   EXPECT_FALSE(joint_communication_->ReadHash(control_table_hash_vec, firmware_hash_vec));
 }
 
-// Normal operation of LoadControlTable
+// Normal case for LoadControlTable
 TEST_F(JointCommunicationTest, LoadControlTableNormal) {
-  // Hash value of v1.0.0
+  // Hash value for v1.0.0
   std::vector<uint8_t> table_hash = {142, 88, 226, 143, 51, 242, 57, 11, 85, 191, 50, 44, 192, 117, 109, 194};
   EXPECT_CALL(*mock_protocol_, ReadHash(kActId, testing::_, testing::_))
       .WillRepeatedly(
@@ -167,7 +167,7 @@ TEST_F(JointCommunicationTest, LoadControlTableNormal) {
   EXPECT_TRUE(LoadControlTable(mock_protocol_, kActId, ".", table, table_path));
 }
 
-// LoadControlTable fails at ReadHash
+// LoadControlTable fails with ReadHash
 TEST_F(JointCommunicationTest, LoadControlTableReadHashError) {
   EXPECT_CALL(*mock_protocol_, ReadHash(kActId, testing::_, testing::_))
       .WillRepeatedly(::testing::Return(kTimeOut));
@@ -190,7 +190,7 @@ TEST_F(JointCommunicationTest, LoadControlTableHashMismatch) {
   EXPECT_FALSE(LoadControlTable(mock_protocol_, kActId, ".", table, table_path));
 }
 
-// Normal operation of ResetAlarm, no safety alarm
+// Normal case for ResetAlarm, no safety_alarm
 TEST_F(JointCommunicationTest, ResetAlarmWithoutSafety) {
   ArgumentCache<uint16_t> arg_cache;
   EXPECT_CALL(*mock_protocol_, WriteUInt16(kActId, testing::_, testing::_))
@@ -207,7 +207,7 @@ TEST_F(JointCommunicationTest, ResetAlarmWithoutSafety) {
   EXPECT_EQ(arg_cache.value_seq[1], 0);
 }
 
-// Normal operation of ResetAlarm, with safety alarm
+// Normal case for ResetAlarm, with safety_alarm
 TEST_F(JointCommunicationTest, ResetAlarmWithSafety) {
   Reset("control_table_hsrc.csv");
 
@@ -221,10 +221,10 @@ TEST_F(JointCommunicationTest, ResetAlarmWithSafety) {
   joint_communication_->ResetAlarm();
 }
 
-// Retry of ResetAlarm, no safety alarm
+// Retry for ResetAlarm, no safety_alarm
 TEST_F(JointCommunicationTest, ResetAlarmRetryWithoutSafety) {
   // Alarm reset continues with only error display even if it fails
-  // 4 retries each for error, warn
+  // Try 4 times each for error, warn
   ArgumentCache<uint16_t> arg_cache;
   EXPECT_CALL(*mock_protocol_, WriteUInt16(kActId, testing::_, testing::_))
       .Times(8)
@@ -243,11 +243,11 @@ TEST_F(JointCommunicationTest, ResetAlarmRetryWithoutSafety) {
   EXPECT_EQ(arg_cache.address_seq[7], 31);
 }
 
-// Retry of ResetAlarm, with safety alarm
+// Retry for ResetAlarm, with safety_alarm
 TEST_F(JointCommunicationTest, ResetAlarmRetryWithSafety) {
   Reset("control_table_hsrc.csv");
 
-  // 4 retries each for error, warn, safety
+  // Try 4 times each for error, warn, safety
   EXPECT_CALL(*mock_protocol_, WriteUInt16(kActId, testing::_, testing::_))
       .Times(8)
       .WillRepeatedly(::testing::Return(kTimeOut));
@@ -258,7 +258,7 @@ TEST_F(JointCommunicationTest, ResetAlarmRetryWithSafety) {
   joint_communication_->ResetAlarm();
 }
 
-// Normal operation of ResetDriveMode
+// Normal case for ResetDriveMode
 TEST_F(JointCommunicationTest, ResetDriveModeNormal) {
   EXPECT_CALL(*mock_protocol_, WriteUInt8(kActId, 4, 21))
       .Times(1)
@@ -267,7 +267,7 @@ TEST_F(JointCommunicationTest, ResetDriveModeNormal) {
   joint_communication_->ResetDriveMode(21);
 }
 
-// Retry of ResetDriveMode
+// Retry for ResetDriveMode
 TEST_F(JointCommunicationTest, ResetDriveModeRetry) {
   EXPECT_CALL(*mock_protocol_, WriteUInt8(kActId, 4, 21))
       .Times(4)
@@ -286,9 +286,9 @@ TEST_F(JointCommunicationTest, ResetDriveModeRetry) {
   EXPECT_DEATH({op(); joint_communication_->ResetDriveMode(21);}, "");
 }
 
-// Normal operation of ResetVelocityLimit
+// Normal case for ResetVelocityLimit
 TEST_F(JointCommunicationTest, ResetVelocityLimitNormal) {
-  // SaveArgPointee only retrieves the beginning of the byte sequence, so use Invoke instead
+  // SaveArgPointee only gets the beginning of the byte sequence, so use Invoke
   ByteSeqCache<int64_t> cache;
   EXPECT_CALL(*mock_protocol_, WriteBlock(kActId, 337, 8, ::testing::_))
       .Times(1)
@@ -299,7 +299,7 @@ TEST_F(JointCommunicationTest, ResetVelocityLimitNormal) {
   EXPECT_EQ(cache.value, 1000000);
 }
 
-// Retry of ResetVelocityLimit
+// Retry for ResetVelocityLimit
 TEST_F(JointCommunicationTest, ResetVelocityLimitRetry) {
   EXPECT_CALL(*mock_protocol_, WriteBlock(kActId, 337, 8, ::testing::_))
       .Times(4)
@@ -318,7 +318,7 @@ TEST_F(JointCommunicationTest, ResetVelocityLimitRetry) {
   EXPECT_DEATH({op(); joint_communication_->ResetVelocityLimit(1.0);}, "");
 }
 
-// Normal operation of GetCurrentPosition
+// Normal case for GetCurrentPosition
 TEST_F(JointCommunicationTest, GetCurrentPositionNormal) {
   // Hexadecimal representation of 1000000
   std::vector<uint8_t> response(8);
@@ -344,7 +344,7 @@ TEST_F(JointCommunicationTest, GetCurrentPositionNormal) {
   EXPECT_DOUBLE_EQ(position, 1.0);
 }
 
-// Retry of GetCurrentPosition
+// Retry for GetCurrentPosition
 TEST_F(JointCommunicationTest, GetCurrentPositionRetry) {
   std::vector<uint8_t> response(8);
   EXPECT_CALL(*mock_protocol_, ReadBlock(kActId, 763, 4, ::testing::_))
@@ -368,7 +368,7 @@ TEST_F(JointCommunicationTest, GetCurrentPositionRetry) {
   EXPECT_DEATH({op(); joint_communication_->GetCurrentPosition(kOutputAxis, position);}, "");
 }
 
-// Normal operation of ResetPosition
+// Normal case for ResetPosition
 TEST_F(JointCommunicationTest, ResetPositionNormal) {
   ByteSeqCache<int64_t> cache;
   EXPECT_CALL(*mock_protocol_, WriteBlock(kActId, 67, 8, ::testing::_))
@@ -380,7 +380,7 @@ TEST_F(JointCommunicationTest, ResetPositionNormal) {
   EXPECT_EQ(cache.value, 0);
 }
 
-// Retry of ResetPosition
+// Retry for ResetPosition
 TEST_F(JointCommunicationTest, ResetPositionRetry) {
   EXPECT_CALL(*mock_protocol_, WriteBlock(kActId, 67, 8, ::testing::_))
       .Times(4)
@@ -399,9 +399,9 @@ TEST_F(JointCommunicationTest, ResetPositionRetry) {
   EXPECT_DEATH({op(); joint_communication_->ResetPosition();}, "");
 }
 
-// Test of Read
+// Test for Read
 TEST_F(JointCommunicationTest, Read) {
-  // Should be loaded in this order
+  // Should be read in this order
   // int8_t,   _present_temperature
   // int16_t,  _present_current
   // uint8_t,  _present_drive_mode
@@ -439,7 +439,7 @@ TEST_F(JointCommunicationTest, Read) {
   EXPECT_EQ(joint_communication_->Read(values), kTimeOut);
 }
 
-// Test of WriteCommandPosition
+// Test for WriteCommandPosition
 TEST_F(JointCommunicationTest, WriteCommandPosition) {
   ByteSeqCache<int32_t> cache;
   EXPECT_CALL(*mock_protocol_, WriteBlock(kActId, 297, 4, ::testing::_))
@@ -457,7 +457,7 @@ TEST_F(JointCommunicationTest, WriteCommandPosition) {
   EXPECT_EQ(joint_communication_->WriteCommandPosition(1.0), kTimeOut);
 }
 
-// Test of WriteCommandVelocity
+// Test for WriteCommandVelocity
 TEST_F(JointCommunicationTest, WriteCommandVelocity) {
   ByteSeqCache<int64_t> cache;
   EXPECT_CALL(*mock_protocol_, WriteBlock(kActId, 269, 8, ::testing::_))
@@ -475,7 +475,7 @@ TEST_F(JointCommunicationTest, WriteCommandVelocity) {
   EXPECT_EQ(joint_communication_->WriteCommandVelocity(1.0), kTimeOut);
 }
 
-// Test of ReadAlarm
+// Test for ReadAlarm
 TEST_F(JointCommunicationTest, ReadAlarm) {
   std::vector<uint8_t> response(2);
   response[0] = 1;
@@ -496,9 +496,9 @@ TEST_F(JointCommunicationTest, ReadAlarm) {
   EXPECT_EQ(joint_communication_->ReadAlarm(alarm), kTimeOut);
 }
 
-// Test of ReadSafetyAlarm
+// Test for ReadSafetyAlarm
 TEST_F(JointCommunicationTest, ReadSafetyAlarm) {
-  // Succeeds without doing anything for control tables without a safety alarm
+  // In control tables without safety_alarm, it succeeds without doing anything
   EXPECT_CALL(*mock_protocol_, ReadBlock(::testing::_, ::testing::_, ::testing::_, ::testing::_)).Times(0);
 
   double alarm = 1.0;
@@ -525,7 +525,7 @@ TEST_F(JointCommunicationTest, ReadSafetyAlarm) {
   EXPECT_EQ(joint_communication_->ReadSafetyAlarm(alarm), kTimeOut);
 }
 
-// Test of SetDriveMode
+// Test for SetDriveMode
 TEST_F(JointCommunicationTest, SetDriveMode) {
   EXPECT_CALL(*mock_protocol_, WriteUInt8(kActId, 4, 21))
       .Times(1)
@@ -540,7 +540,7 @@ TEST_F(JointCommunicationTest, SetDriveMode) {
   EXPECT_EQ(joint_communication_->SetDriveMode(21), kTimeOut);
 }
 
-// Normal operation of WriteControlTableItem
+// Normal case for WriteControlTableItem
 TEST_F(JointCommunicationTest, WriteControlTableItemNormal) {
   ByteSeqCache<uint8_t> cache;
   EXPECT_CALL(*mock_protocol_, WriteBlock(kActId, 4, ::testing::_, ::testing::_))
@@ -560,7 +560,7 @@ TEST_F(JointCommunicationTest, WriteControlTableItemNormal) {
   EXPECT_EQ(joint_communication_->WriteControlTableItem("command_drive_mode", 21.0, true), kSuccess);
 }
 
-// Fail servo communication with WriteControlTableItem
+// Failure in servo communication with WriteControlTableItem
 TEST_F(JointCommunicationTest, WriteControlTableItemFailure) {
   EXPECT_CALL(*mock_protocol_, WriteBlock(kActId, 4, ::testing::_, ::testing::_))
       .Times(1)
@@ -579,13 +579,13 @@ TEST_F(JointCommunicationTest, WriteControlTableItemFailure) {
   EXPECT_EQ(joint_communication_->WriteControlTableItem("command_drive_mode", 21.0, true), kTimeOut);
 }
 
-// Specify an invalid name with WriteControlTableItem
+// Specified invalid name with WriteControlTableItem
 TEST_F(JointCommunicationTest, WriteControlTableItemWithInvalidItem) {
   EXPECT_CALL(*mock_protocol_, WriteBlock(::testing::_, ::testing::_, ::testing::_, ::testing::_)).Times(0);
   EXPECT_EQ(joint_communication_->WriteControlTableItem("hoge", 0.0, false), kInvalidArg);
 }
 
-// Test of ReadControlTableItem
+// Test for ReadControlTableItem
 TEST_F(JointCommunicationTest, ReadControlTableItem) {
   std::vector<uint8_t> response(1);
   response[0] = 21;
@@ -606,14 +606,14 @@ TEST_F(JointCommunicationTest, ReadControlTableItem) {
   EXPECT_EQ(joint_communication_->ReadControlTableItem("command_drive_mode", value), kTimeOut);
 }
 
-// Specify an invalid name with ReadControlTableItem
+// Specified invalid name with ReadControlTableItem
 TEST_F(JointCommunicationTest, ReadControlTableItemWithInvalidItem) {
   EXPECT_CALL(*mock_protocol_, ReadBlock(kActId, 4, ::testing::_, ::testing::_)).Times(0);
   double value;
   EXPECT_EQ(joint_communication_->ReadControlTableItem("hoge", value), kInvalidArg);
 }
 
-// Test of ResetOutputEncoder
+// Test for ResetOutputEncoder
 TEST_F(JointCommunicationTest, ResetOutputEncoder) {
   EXPECT_CALL(*mock_protocol_, AvagoAvePos(kActId))
       .Times(1)
@@ -640,7 +640,7 @@ void GripperCommunicationTest::Reset(const std::string& control_table_csv) {
   auto table = std::make_shared<tmc_exxx_servo_motor_protocol::ControlTable>();
   table->Load(control_table_csv);
 
-  // Needed because there is a hash value check in the JointCommunication constructor
+  // Necessary because there is a hash value check in the JointCommunication constructor
   EXPECT_CALL(*mock_protocol_, ReadHash(kActId, testing::_, testing::_))
       .Times(1)
       .WillRepeatedly(
@@ -650,7 +650,7 @@ void GripperCommunicationTest::Reset(const std::string& control_table_csv) {
   gripper_communication_ = std::make_shared<GripperCommunication>(kActId, mock_protocol_, table);
 }
 
-// Test of Read
+// Test for Read
 TEST_F(GripperCommunicationTest, Read) {
   std::vector<uint8_t> response(38);
   response[0] = 1;  // int32_t,_present_hand_motor_position
@@ -702,7 +702,7 @@ TEST_F(GripperCommunicationTest, Read) {
   EXPECT_EQ(gripper_communication_->Read(values), kTimeOut);
 }
 
-// Test of WriteCommandForce
+// Test for WriteCommandForce
 TEST_F(GripperCommunicationTest, WriteCommandForce) {
   ByteSeqCache<int16_t> cache;
   EXPECT_CALL(*mock_protocol_, WriteBlock(kActId, 627, 2, ::testing::_))
@@ -720,7 +720,7 @@ TEST_F(GripperCommunicationTest, WriteCommandForce) {
   EXPECT_EQ(gripper_communication_->WriteCommandForce(0.1), kTimeOut);
 }
 
-// Test of WriteCommandEffort
+// Test for WriteCommandEffort
 TEST_F(GripperCommunicationTest, WriteCommandEffort) {
   ByteSeqCache<int32_t> cache;
   EXPECT_CALL(*mock_protocol_, WriteBlock(kActId, 219, 4, ::testing::_))
@@ -738,7 +738,7 @@ TEST_F(GripperCommunicationTest, WriteCommandEffort) {
   EXPECT_EQ(gripper_communication_->WriteCommandEffort(0.1), kTimeOut);
 }
 
-// Test of WriteGraspingFlag
+// Test for WriteGraspingFlag
 TEST_F(GripperCommunicationTest, WriteGraspingFlag) {
   EXPECT_CALL(*mock_protocol_, WriteUInt8(kActId, 651, 1))
       .Times(1)
