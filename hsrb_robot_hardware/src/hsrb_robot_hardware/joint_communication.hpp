@@ -71,7 +71,7 @@ class JointCommunication {
   virtual bool ReadHash(std::vector<uint8_t>& control_table_hash_out, std::vector<uint8_t>& firmware_hash_out);
   virtual bool ReadHash(std::string& control_table_hash_out, std::string& firmware_hash_out);
 
-  // Group of functions with retries for initialization, do not use for periodic communication
+  // Functions with retries for initialization, do not use for periodic communication
   virtual void ResetAlarm();
   virtual void ResetDriveMode(uint8_t drive_mode);
   virtual void ResetVelocityLimit(double limit);
@@ -96,7 +96,7 @@ class JointCommunication {
   virtual boost::system::error_code ReadAlarm(double& alarm_out);
   virtual boost::system::error_code ReadSafetyAlarm(double& alarm_out);
 
-  // For interactions other than periodic communication
+  // For communication other than periodic
   virtual boost::system::error_code SetDriveMode(uint8_t drive_mode);
   virtual boost::system::error_code WriteControlTableItem(const std::string& name, double value, bool do_sync);
   virtual boost::system::error_code ReadControlTableItem(const std::string& name, double& value);

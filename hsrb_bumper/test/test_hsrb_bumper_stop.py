@@ -78,7 +78,7 @@ class TestHsrbBumperStopNode(unittest.TestCase):
         rclpy.shutdown()
 
     def setUp(self):
-        # Sleep for adjusting node launch timing; it may not work properly without it.
+        # Sleep for adjusting node launch timing, may not work properly if removed
         time.sleep(0.5)
         self.node = rclpy.create_node("hsrb_bumper_stop_test")
 
@@ -134,13 +134,13 @@ class TestHsrbBumperStopNode(unittest.TestCase):
         return False
 
     def test_normal_without_bumper_on(self):
-        u"""Test for the bumper not being pressed, in standby mode"""
+        u"""Test for waiting state when the bumper is not pressed"""
         rate = self.node.create_rate(10)
         for var in range(0, 10):
             self.front_publish(False)
             self.rear_publish(False)
             rate.sleep()
-        # Test if the level of diag is OK
+        # Test if the diag level is OK
         self.assertTrue(self.wait_for_target_topic(DiagnosticStatus.OK))
 
     def _test_normal_impl(self, controller_list, message="All joints are stopped by bumper"):
@@ -164,7 +164,7 @@ class TestHsrbBumperStopNode(unittest.TestCase):
         self.assertEqual(self.sw_service_req.stop_controllers, list([]))
 
     def test_normal_with_front_bumper_on(self, target_controller_list):
-        u"""Only Fr bumper goes On once"""
+        u"""Fr bumper On once"""
         rate = self.node.create_rate(10)
         for var in range(0, 6):
             if var == 2:
@@ -178,7 +178,7 @@ class TestHsrbBumperStopNode(unittest.TestCase):
         self._test_normal_impl(target_controller_list)
 
     def test_normal_with_rear_bumper_on(self, target_controller_list):
-        u"""Only Rr bumper goes On once"""
+        u"""Rr bumper On once"""
         rate = self.node.create_rate(10)
         for var in range(0, 6):
             if var == 2:
@@ -192,7 +192,7 @@ class TestHsrbBumperStopNode(unittest.TestCase):
         self._test_normal_impl(target_controller_list)
 
     def test_normal_with_bumper_chattering(self, target_controller_list):
-        u"""Fr bumper repeatedly turns On and Off"""
+        u"""Fr bumper repeatedly On and Off"""
         rate = self.node.create_rate(10)
         for var in range(0, 6):
             if (var % 2) == 0:

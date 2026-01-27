@@ -34,25 +34,24 @@ namespace {
 hardware_interface::ComponentInfo CreateJointInfo(const std::string& motor_id) {
   hardware_interface::ComponentInfo info;
   info.name = "test_joint";
-  info.parameters = {{"motor_id", "1"},          {"control_type", "ActiveJoint"}, {"drive_mode", "3"},
-                     {"reduction", "2.0"},       {"velocity_limit", "5.0"},       {"gear_ratio", "6.0"},
-                     {"torque_constant", "7.0"}, {"acceleration_limit", "8.0"}};
+  info.parameters = {{"motor_id", "1"},         {"control_type", "ActiveJoint"}, {"drive_mode", "3"},
+                     {"reduction", "2.0"},      {"velocity_limit", "5.0"},       {"gear_ratio", "6.0"},
+                     {"torque_constant", "7.0"}};
   return info;
 }
 
 hardware_interface::HardwareInfo CreateTestInfo() {
   hardware_interface::ComponentInfo joint;
   joint.name = "test_joint";
-  joint.parameters = {{"motor_id", "1"},          {"control_type", "ActiveJoint"}, {"drive_mode", "3"},
-                      {"reduction", "2.0"},       {"velocity_limit", "5.0"},       {"gear_ratio", "6.0"},
-                      {"torque_constant", "7.0"}, {"acceleration_limit", "8.0"}};
+  joint.parameters = {{"motor_id", "1"},         {"control_type", "ActiveJoint"}, {"drive_mode", "3"},
+                      {"reduction", "2.0"},      {"velocity_limit", "5.0"},       {"gear_ratio", "6.0"},
+                      {"torque_constant", "7.0"}};
 
   hardware_interface::ComponentInfo gripper;
   gripper.name = "test_gripper";
   gripper.parameters = {{"motor_id", "2"},          {"control_type", "Gripper"},   {"drive_mode", "3"},
                         {"reduction", "2.0"},       {"velocity_limit", "5.0"},     {"gear_ratio", "6.0"},
-                        {"torque_constant", "7.0"}, {"left_spring_joint", "left"}, {"right_spring_joint", "right"},
-                        {"acceleration_limit", "8.0"}};
+                        {"torque_constant", "7.0"}, {"left_spring_joint", "left"}, {"right_spring_joint", "right"}};
 
   hardware_interface::HardwareInfo info;
   info.joints.push_back(joint);
@@ -168,9 +167,8 @@ TEST(HsrbHwTest, Write) {
   EXPECT_EQ(hardware.on_init(CreateTestInfo()), CallbackReturn::SUCCESS);
   EXPECT_EQ(hardware.on_configure(rclcpp_lifecycle::State()), CallbackReturn::SUCCESS);
 
-  EXPECT_CALL(*std::dynamic_pointer_cast<ActiveJointMock>(hardware.active_joints()[0]), write(testing::_)).Times(1);
-  EXPECT_CALL(*std::dynamic_pointer_cast<GripperActiveJointMock>(hardware.active_joints()[1]),
-              write(testing::_)).Times(1);
+  EXPECT_CALL(*std::dynamic_pointer_cast<ActiveJointMock>(hardware.active_joints()[0]), write()).Times(1);
+  EXPECT_CALL(*std::dynamic_pointer_cast<GripperActiveJointMock>(hardware.active_joints()[1]), write()).Times(1);
   EXPECT_EQ(hardware.on_activate(rclcpp_lifecycle::State()), CallbackReturn::SUCCESS);
   EXPECT_EQ(hardware.write(rclcpp::Time(), rclcpp::Duration(0, 0)), hardware_interface::return_type::OK);
 }

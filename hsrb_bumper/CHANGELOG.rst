@@ -2,6 +2,11 @@
 Changelog for package hsrb_bumper
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+2.2.0 (2025-12-04)
+-------------------
+* Revert "Add LimitJointVelocityCommand"
+* Contributors: Keisuke Takeshita
+
 2.1.0 (2025-04-22)
 -------------------
 * Fix the issue where the gripper's error status was not being updated

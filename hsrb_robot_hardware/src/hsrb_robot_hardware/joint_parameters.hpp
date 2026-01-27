@@ -25,7 +25,7 @@ LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
 OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGE.
 */
-/// Parameters of the joint
+/// Joint parameters
 #ifndef HSRB_ROBOT_HARDWARE_JOINT_PARAMETERS_HPP_
 #define HSRB_ROBOT_HARDWARE_JOINT_PARAMETERS_HPP_
 
@@ -57,7 +57,6 @@ struct JointParameters {
   double position_min;
   double position_max;
   double velocity_limit;
-  double acceleration_limit;
   double motor_to_joint_gear_ratio;
   double torque_constant;
 

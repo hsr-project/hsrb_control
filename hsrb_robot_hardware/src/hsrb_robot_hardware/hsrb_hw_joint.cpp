@@ -55,7 +55,7 @@ std::shared_ptr<transmission_interface::SimpleTransmission> ConfigureTransmissio
   return transmission;
 }
 
-// Read the current position of the servo and write it as a command value for initialization
+// Read the current position of the servo and write it to the command value for initialization
 void ResetCommand(uint8_t drive_mode, JointCommunication::Ptr& comm, JointValues& act,
                   transmission_interface::Transmission& trans) {
   switch (drive_mode) {
@@ -141,7 +141,7 @@ std::vector<hardware_interface::CommandInterface> ParameterInfo::export_command_
   return command_interfaces;
 }
 
-/// Process of reading transient parameters
+/// Perform processing to read non-steady parameters
 bool ParameterInfo::ReadParameter(boost::system::error_code& error) {
   if (read_has_command_ == 0) {
     return false;
@@ -152,7 +152,7 @@ bool ParameterInfo::ReadParameter(boost::system::error_code& error) {
   const auto command_name = comm_->GetCommandName(command_index);
   error = comm_->ReadControlTableItem(command_name, read_value_);
   if (error && error.value() == boost::system::errc::invalid_argument) {
-    // A non-existent parameter was specified
+    // Non-existent parameter specified
     read_has_command_ = 0;
     read_is_success_ = 0;
   } else {
@@ -166,7 +166,7 @@ bool ParameterInfo::ReadParameter(boost::system::error_code& error) {
   return false;
 }
 
-/// Process of writing transient parameters
+/// Perform processing to write non-steady parameters
 bool ParameterInfo::WriteParameter(boost::system::error_code& error) {
   if (write_has_command_ == 1) {
     ++write_trial_num_;
@@ -176,7 +176,7 @@ bool ParameterInfo::WriteParameter(boost::system::error_code& error) {
     error = comm_->WriteControlTableItem(command_name, write_value_, true);
 
     if (error && error.value() == boost::system::errc::invalid_argument) {
-      // A non-existent parameter was specified
+      // Non-existent parameter specified
       write_has_command_ = 0;
       write_is_success_ = 0;
     } else {
@@ -218,8 +218,7 @@ std::vector<hardware_interface::StateInterface> ConnectionError::export_state_in
 
 ActiveJoint::ActiveJoint(const JointCommunication::Ptr& comm,
                          const JointParameters& params)
-    : comm_(comm), params_(params), drive_mode_(0), drive_mode_out_(0.0), command_drive_mode_(-1.0),
-      jnt_cmd_last_vel_(0.0) {
+    : comm_(comm), params_(params), drive_mode_(0), drive_mode_out_(0.0), command_drive_mode_(-1.0) {
   jnt_curr_ = std::make_shared<JointValues>(params.joint_name);
   act_curr_ = std::make_shared<JointValues>(params.joint_name);
   curr_transmission_ = ConfigureTransmission(
@@ -283,7 +282,7 @@ void ActiveJoint::start() {
   comm_->ResetVelocityLimit(params_.velocity_limit);
   ResetCommand(drive_mode_, comm_, *act_cmd_, *cmd_transmission_);
   if (params_.IsZeroReset()) {
-    // Zero reset the angle of the wheel axle at startup
+    // Zero reset the wheel axle angle at startup
     comm_->ResetPosition();
   }
 }
@@ -296,7 +295,7 @@ void ActiveJoint::read() {
   JointCommunication::ReadValues values;
   boost::system::error_code error = comm_->Read(values);
   UpdateErrorStatus(error);
-  // Do not update the current value when a system error occurs because the value cannot be read
+  // Do not update the current value when a system error occurs as the value cannot be read
   if (error && error.category() == boost::system::system_category()) {
     return;
   }
@@ -338,7 +337,7 @@ void ActiveJoint::read() {
   diag_info_->ExportStatus();
 }
 
-void ActiveJoint::write(const rclcpp::Duration& period) {
+void ActiveJoint::write() {
   diag_info_->ResetStatus();
 
   boost::system::error_code error;
@@ -351,7 +350,6 @@ void ActiveJoint::write(const rclcpp::Duration& period) {
   }
 
   jnt_cmd_->pos = std::max(params_.position_min, std::min(params_.position_max, jnt_cmd_->pos));
-  LimitJointVelocityCommand(period);
   cmd_transmission_->joint_to_actuator();
 
   switch (drive_mode_) {
@@ -374,7 +372,7 @@ void ActiveJoint::write(const rclcpp::Duration& period) {
   }
   UpdateErrorStatus(error);
 
-  // Rewrite control mode
+  // Change control mode
   auto command_drive_mode = static_cast<int8_t>(command_drive_mode_);
   if (command_drive_mode >= 0) {
     UpdateErrorStatus(comm_->SetDriveMode(static_cast<uint8_t>(command_drive_mode)));
@@ -422,18 +420,6 @@ bool ActiveJoint::ResetEncoderPosition() {
   return true;
 }
 
-void ActiveJoint::LimitJointVelocityCommand(const rclcpp::Duration& period) {
-  if (drive_mode_ == tmc_exxx_servo_motor_protocol::kDriveModeVelocity ||
-      drive_mode_ == tmc_exxx_servo_motor_protocol::kDriveModeJntVelocity) {
-    const double dt = period.seconds();
-    const double vel_high = jnt_cmd_last_vel_ + params_.acceleration_limit * dt;
-    const double vel_low = jnt_cmd_last_vel_ - params_.acceleration_limit * dt;
-    const double saturated_vel = std::clamp(jnt_cmd_->vel, vel_low, vel_high);
-    jnt_cmd_->vel = std::clamp(saturated_vel, -params_.velocity_limit, params_.velocity_limit);
-  }
-  jnt_cmd_last_vel_ = jnt_cmd_->vel;
-}
-
 GripperActiveJoint::GripperActiveJoint(const GripperCommunication::Ptr& comm,
                                        const JointParameters& params,
                                        const GripperJointParameters& gripper_params)
@@ -477,7 +463,7 @@ void GripperActiveJoint::read() {
   GripperCommunication::GripperValues values;
   boost::system::error_code error = gripper_comm_->Read(values);
   UpdateErrorStatus(error);
-  // Do not update the current value when a system error occurs because the value cannot be read
+  // Do not update the current value when a system error occurs as the value cannot be read
   if (error && error.category() == boost::system::system_category()) {
     return;
   }
@@ -505,12 +491,15 @@ void GripperActiveJoint::read() {
   jnt_curr_right_->vel = values.hand_right_velocity;
   jnt_curr_right_->eff = values.hand_right_force;
 
+  diag_info_->temperature = values.temperature;
+  diag_info_->current = values.current;
+
   curr_transmission_->actuator_to_joint();
 
   diag_info_->ExportStatus();
 }
 
-void GripperActiveJoint::write(const rclcpp::Duration& period) {
+void GripperActiveJoint::write() {
   diag_info_->ResetStatus();
 
   cmd_transmission_->joint_to_actuator();
@@ -527,7 +516,7 @@ void GripperActiveJoint::write(const rclcpp::Duration& period) {
   switch (drive_mode_) {
     case tmc_exxx_servo_motor_protocol::kDriveModeHandGrasp: {
       // When the grip flag is not set,
-      // Only process when there is a flag set request
+      // Process only when there is a flag set request
       if (grasping_flag_cmd_.Get() && !grasping_flag_curr_.Get()) {
         error = gripper_comm_->WriteGraspingFlag(true);
       }
@@ -551,7 +540,7 @@ void GripperActiveJoint::write(const rclcpp::Duration& period) {
   }
   connection_error_->Update(error);
 
-  // Rewrite control mode
+  // Change control mode
   auto command_drive_mode = static_cast<int8_t>(command_drive_mode_);
   if (command_drive_mode >= 0) {
     connection_error_->Update(comm_->SetDriveMode(static_cast<uint8_t>(command_drive_mode)));

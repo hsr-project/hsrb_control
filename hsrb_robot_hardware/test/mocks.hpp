@@ -104,7 +104,7 @@ class MockProtocol : public tmc_exxx_servo_motor_protocol::IDynamixelishProtocol
   MOCK_METHOD3(ReadHash, boost::system::error_code(uint8_t, std::vector<uint8_t>&, std::vector<uint8_t>&));
   MOCK_METHOD1(SyncParam, boost::system::error_code(uint8_t));
 
-  // It's for testing, so make it public and easy
+  // It's for testing, so do it easily with public
   tmc_exxx_servo_motor_protocol::INetwork::Ptr network;
 };
 
@@ -189,7 +189,7 @@ class GripperCommunicationMock : public GripperCommunication {
   MOCK_METHOD2(ReadControlTableItem, boost::system::error_code(const std::string&, double&));
 };
 
-// Mock of joints
+// Mock of joint
 class ActiveJointMock : public ActiveJoint {
  public:
   ActiveJointMock(const JointCommunication::Ptr& _comm, const JointParameters& _params)
@@ -201,7 +201,7 @@ class ActiveJointMock : public ActiveJoint {
   MOCK_METHOD0(start, void());
   MOCK_METHOD0(stop, void());
   MOCK_METHOD0(read, void());
-  MOCK_METHOD1(write, void(const rclcpp::Duration&));
+  MOCK_METHOD0(write, void());
 };
 
 class GripperActiveJointMock : public GripperActiveJoint {
@@ -218,7 +218,7 @@ class GripperActiveJointMock : public GripperActiveJoint {
   MOCK_METHOD0(start, void());
   MOCK_METHOD0(stop, void());
   MOCK_METHOD0(read, void());
-  MOCK_METHOD1(write, void(const rclcpp::Duration&));
+  MOCK_METHOD0(write, void());
 };
 
 // Template for testing HsrbHw

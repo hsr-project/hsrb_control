@@ -35,9 +35,9 @@ namespace {
 hardware_interface::ComponentInfo CreateTestInfo() {
   hardware_interface::ComponentInfo info;
   info.name = "test_joint";
-  info.parameters = {{"motor_id", "1"},          {"control_type", "ActiveJoint"}, {"drive_mode", "3"},
-                     {"reduction", "2.0"},       {"velocity_limit", "5.0"},       {"gear_ratio", "6.0"},
-                     {"torque_constant", "7.0"}, {"acceleration_limit", "8.0"}};
+  info.parameters = {{"motor_id", "1"},         {"control_type", "ActiveJoint"}, {"drive_mode", "3"},
+                     {"reduction", "2.0"},      {"velocity_limit", "5.0"},       {"gear_ratio", "6.0"},
+                     {"torque_constant", "7.0"}};
   info.command_interfaces.resize(1);
   info.command_interfaces[0].name = "position";
   info.command_interfaces[0].min = "-10.0";
@@ -49,7 +49,7 @@ hardware_interface::ComponentInfo CreateTestInfo() {
 
 namespace hsrb_robot_hardware {
 
-// Normal initialization
+// Normal case of initialization
 TEST(JointParametersTest, InitializeNormal) {
   auto info = CreateTestInfo();
 
@@ -69,7 +69,6 @@ TEST(JointParametersTest, InitializeNormal) {
   EXPECT_EQ(params.position_min, -10.0);
   EXPECT_EQ(params.position_max, 11.0);
   EXPECT_EQ(params.velocity_limit, 5.0);
-  EXPECT_EQ(params.acceleration_limit, 8.0);
   EXPECT_EQ(params.motor_to_joint_gear_ratio, 6.0);
   EXPECT_EQ(params.torque_constant, 7.0);
 
@@ -92,7 +91,7 @@ TEST(JointParametersTest, InitializeFailure) {
   }
 }
 
-// For joints not in position control, position_min/max has very large values
+// The position_min/max of joints that are not position-controlled have very large values
 TEST(JointParametersTest, VelocityControlJoint) {
   auto info = CreateTestInfo();
   info.command_interfaces[0].name = "velocity";
@@ -136,7 +135,7 @@ TEST(GripperJointParametersTest, InitializeNormal) {
   EXPECT_EQ(params.left_spring_joint, "left");
   EXPECT_EQ(params.right_spring_joint, "right");
 }
-/* Somehow the test does not pass
+/* For some reason, the test does not pass
 // Initialization failure of GripperJointParameters
 TEST(GripperJointParametersTest, InitializeFailure) {
   hardware_interface::ComponentInfo info;

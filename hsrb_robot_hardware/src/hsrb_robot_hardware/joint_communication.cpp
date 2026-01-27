@@ -40,7 +40,7 @@ DAMAGE.
 #include <tmc_exxx_servo_motor_protocol/load_control_table.hpp>
 
 namespace {
-const uint32_t kRetryCount = 3;   // Number of retries (communicates up to 4 times with initial attempt + retries)
+const uint32_t kRetryCount = 3;   // Number of retries (communicates up to 4 times including the first attempt)
 
 using Protocol = std::shared_ptr<tmc_exxx_servo_motor_protocol::IDynamixelishProtocol>;
 using TableItem = tmc_exxx_servo_motor_protocol::ControlTableItemDescriptor;
@@ -54,7 +54,7 @@ void StreamError(const boost::system::error_code& error, uint8_t id, const std::
   }
 }
 
-// Send ROS_FATAL on error occurrence and exit
+// Send ROS_FATAL and exit on error occurrence
 void StreamFatal(const boost::system::error_code& error, uint8_t id, const std::string& sentence) {
   if (error && error.category() == boost::system::system_category()) {
     RCLCPP_FATAL_STREAM(rclcpp::get_logger("JointCommunication"),
@@ -64,7 +64,7 @@ void StreamFatal(const boost::system::error_code& error, uint8_t id, const std::
   }
 }
 
-/// Generate version string
+/// Generate a version string
 /// @param[in] hash Version information
 /// @return Conversion result to string
 std::string HashToString(const std::vector<uint8_t>& hash) {
@@ -80,7 +80,7 @@ std::string HashToString(const std::vector<uint8_t>& hash) {
 /// @param[in] protocol Communication protocol
 /// @param[in] id nodeID
 /// @param[in] item Item of the control table
-/// @param[in] value Value to be written
+/// @param[in] value Value to write
 /// @return Error code
 boost::system::error_code WriteControlTableItem(
     const Protocol& protocol,
@@ -120,9 +120,9 @@ boost::system::error_code ReadControlTableItem(
   return error;
 }
 
-/// Convert and read the value specified in double (MKS) to the location indicated by item
+/// Convert and read the value specified in double (MKS) from the location indicated by item
 /// @param[in] protocol Communication protocol
-/// @param[in] id Node ID to be written
+/// @param[in] id Node ID to write
 /// @param[in] items List of items in the control table
 /// @param[out] values_out Acquired values arranged in the order of items
 /// @return Error code
@@ -141,7 +141,7 @@ boost::system::error_code ReadControlTableItemArray(
   uint16_t block_initial_address = items[0]->initial_address();
   uint16_t block_final_address = items[0]->final_address();
 
-  // Obtain initial address and final address
+  // Get initial and final addresses
   for (size_t i = 0; i < items.size(); ++i) {
     block_initial_address =
         std::min(block_initial_address, items[i]->initial_address());
@@ -152,7 +152,7 @@ boost::system::error_code ReadControlTableItemArray(
   uint32_t size = block_final_address - block_initial_address + 1;
   std::vector<uint8_t> data(size);
 
-  // Reading
+  // Read
   error = protocol->ReadBlock(id, block_initial_address, size, &data[0]);
 
   // Separate by address and perform unit conversion
@@ -168,9 +168,9 @@ boost::system::error_code ReadControlTableItemArray(
   return error;
 }
 
-/// Convert and read the value specified in double (MKS) to the location indicated by item
+/// Convert and read the value specified in double (MKS) from the location indicated by item
 /// @param[in] protocol Communication protocol
-/// @param[in] id Node ID to be written
+/// @param[in] id Node ID to write
 /// @param[in] items List of items in the control table
 /// @param[out] values_out Map of acquired items and values
 /// @return Error code
@@ -198,9 +198,9 @@ boost::system::error_code ReadControlTableItemArray(
 
 namespace hsrb_robot_hardware {
 
-/// Execute a specified number of times until successful
-/// @param[in] func Function to be executed
-/// @param[in] retry Number of retries (executed only once if 0)
+/// Execute the specified number of times until successful
+/// @param[in] func Function to execute
+/// @param[in] retry Number of retries (executes only once if 0)
 /// @return Error code
 boost::system::error_code TryWithRetry(
     std::function<boost::system::error_code()> func,
@@ -420,9 +420,9 @@ void JointCommunication::ValidateControlTableVersion() {
   }
 }
 
-// Obtain ItemDescriptor necessary for communication
+// Get the ItemDescriptor necessary for communication
 void JointCommunication::InitItemDescriptors() {
-  // Might need to be constants or something, what to do?
+  // It might be better to make it a constant, what should I do?
   items_.clear();
   InsertItemDescriptor("present_alarm_status");
   InsertItemDescriptor("present_warning");
@@ -451,7 +451,7 @@ void JointCommunication::InitItemDescriptors() {
   }
 }
 
-// Obtain ItemDescriptor
+// Get the ItemDescriptor
 void JointCommunication::InsertItemDescriptor(const std::string& name) {
   TableItem::ConstPtr item = table_->ReferItemDescriptor(name);
   if (!item) {
@@ -461,11 +461,11 @@ void JointCommunication::InsertItemDescriptor(const std::string& name) {
   items_.insert(std::pair<std::string, TableItem::ConstPtr>(name, item));
 }
 
-// Initialize the array of items to be read
+// Initialize the array of items to read
 void JointCommunication::InitItemToRead() {
-  // Keep the items of the control_table to be used for reading in Read() as an array
-  // Items placed here are read in bulk so they should be grouped
-  // Otherwise, communication load will increase
+  // Prepare the items of the control_table used for reading in Read() as an array
+  // Items placed here are block-read, so they should be in one block
+  // Otherwise, the communication load will be high
   items_to_read_.clear();
   items_to_read_.push_back(items_["_present_temperature"]);
   items_to_read_.push_back(items_["_present_motor_outaxis_position"]);
@@ -475,7 +475,7 @@ void JointCommunication::InitItemToRead() {
   items_to_read_.push_back(items_["_present_drive_mode"]);
 }
 
-// Obtain command name.
+// Get the command name.
 std::string JointCommunication::GetCommandName(const int index) { return table_->GetCommandName(index); }
 
 boost::system::error_code GripperCommunication::Read(GripperValues& read_values_out) {
@@ -514,7 +514,7 @@ boost::system::error_code GripperCommunication::WriteGraspingFlag(bool grasping_
   return protocol_->WriteUInt8(act_id_, items_["ref_hand_grasping_flag"]->initial_address(), grasping_flag);
 }
 
-// Obtain ItemDescriptor necessary for communication
+// Get the ItemDescriptor necessary for communication
 void GripperCommunication::InitItemDescriptors() {
   InsertItemDescriptor("present_alarm_status");
   InsertItemDescriptor("present_warning");
@@ -553,11 +553,11 @@ void GripperCommunication::InitItemDescriptors() {
   }
 }
 
-// Initialize the array of items to be read
+// Initialize the array of items to read
 void GripperCommunication::InitItemToRead() {
-  // Keep the items of the control_table to be used for reading in Read() as an array
-  // Items placed here are read in bulk so they should be grouped
-  // Otherwise, communication load will increase
+  // Prepare the items of the control_table used for reading in Read() as an array
+  // Items placed here are block-read, so they should be in one block
+  // Otherwise, the communication load will be high
   items_to_read_.clear();
   items_to_read_.push_back(items_["_present_hand_motor_position"]);
   items_to_read_.push_back(items_["_present_hand_left_position"]);

@@ -24,7 +24,7 @@
 # LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
 # OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 # DAMAGE.
-u"""Bumper Behavior Generation Node"""
+u"""Bumper behavior generation node"""
 import threading
 
 from controller_manager_msgs.srv import SwitchController
@@ -42,7 +42,7 @@ _BEST_EFFORT = 1
 _STATE_WATCH_RATE = 1
 _DEFAULT_ENABLE_EMERGENCY_STOP = True
 
-# List of controllers to be controlled by bumper switch
+# List of controllers to be controlled by the bumper switch
 _TARGET_CONTROLLER_LIST = [
     'omni_base_controller',
     'head_trajectory_controller',
@@ -60,10 +60,10 @@ class HsrbBumperStopNode(HsrbBumperBase):
         self._callback_group = ReentrantCallbackGroup()
         self._lock = threading.Lock()
 
-        # Bumper pressed or not
-        # Once pressed, it becomes True and remains until reset service is called
+        # Whether the bumper was pressed
+        # Once pressed, it becomes True and is not cleared until the reset service is called
         self._is_bumper_on = False
-        # Controller stopped or not
+        # Whether the controller has stopped
         self._is_stop_controller = False
         # Controller service activation flag
         self._is_controller_service = False
@@ -102,10 +102,10 @@ class HsrbBumperStopNode(HsrbBumperBase):
             1, callback_group=self._callback_group)
 
     def _front_bumper_callback(self, front_bumper_on):
-        u"""Callback to acquire the On, Off state of the Fr bumper
+        u"""Callback to get the On, Off state of the Fr bumper
 
         Args:
-          front_bumper_on(Bool): State of Fr bumper
+          front_bumper_on(Bool): State of the Fr bumper
         """
         if self._enable_emergency_stop:
             is_stop = self._is_stop_controller
@@ -116,10 +116,10 @@ class HsrbBumperStopNode(HsrbBumperBase):
                 self._is_stop_controller = is_stop
 
     def _rear_bumper_callback(self, rear_bumper_on):
-        u"""Callback to acquire the On, Off state of the Rr bumper
+        u"""Callback to get the On, Off state of the Rr bumper
 
         Args:
-          rear_bumper_on(Bool): State of Rr bumper
+          rear_bumper_on(Bool): State of the Rr bumper
         """
         if self._enable_emergency_stop:
             is_stop = self._is_stop_controller
@@ -153,7 +153,7 @@ class HsrbBumperStopNode(HsrbBumperBase):
         return res.ok
 
     def _stop_controller(self):
-        u"""Send Stop service to controller manager"""
+        u"""Send Stop service to controller_manager"""
         is_ok = self._send_controller_req(
             [], self._stop_target_controller_list, _BEST_EFFORT)
 
@@ -203,7 +203,7 @@ class HsrbBumperStopNode(HsrbBumperBase):
             return DiagnosticStatus.ERROR, message
 
     def run(self):
-        u"""Execute the detection mode of the target bumper"""
+        u"""Execute the target bumper detection mode"""
         rate = self._node.create_rate(_STATE_WATCH_RATE)
         while rclpy.ok():
             diagnostic_status, message = self._get_status()

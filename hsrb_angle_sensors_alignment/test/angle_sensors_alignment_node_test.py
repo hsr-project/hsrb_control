@@ -91,7 +91,7 @@ class TestAngleSensorsAlignmentNode(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        u"""Preparation of mocks for service, publisher, and action"""
+        u"""Preparation of mock services, publishers, and actions"""
         if not rclpy.ok():
             rclpy.init()
         cls.node = rclpy.create_node('test_angle_sensors_alignment_node')
@@ -132,7 +132,7 @@ class TestAngleSensorsAlignmentNode(unittest.TestCase):
         cls.executor_thread = threading.Thread(
             target=cls.executor.spin, daemon=True)
         cls.executor_thread.start()
-        u"""Test if align is called in the correct sequence"""
+        u"""Test if align is called in order"""
         cls.align_client = ActionClient(
             cls.action_node,
             AlignAngleSensors,
@@ -146,7 +146,7 @@ class TestAngleSensorsAlignmentNode(unittest.TestCase):
         cls.align_client1.wait_for_server(timeout_sec=2.0)
 
     def setUp(self):
-        u"""Mock generation and return value setting"""
+        u"""Mock generation and setting return values"""
         TestAngleSensorsAlignmentNode.init_actuator_mock.reset_mock()
         TestAngleSensorsAlignmentNode.change_mode_mock.reset_mock()
         TestAngleSensorsAlignmentNode.arm_trajectory_mock.reset_mock()
@@ -185,7 +185,7 @@ class TestAngleSensorsAlignmentNode(unittest.TestCase):
         goal_handle = future.result()
         if not goal_handle.accepted:
             return
-        # Retrieval of results
+        # Retrieve results
         self.result_future = goal_handle.get_result_async()
         self.result_future.add_done_callback(
             self.action_align_angle_sensors_result)
@@ -203,8 +203,8 @@ class TestAngleSensorsAlignmentNode(unittest.TestCase):
         return
 
     def test_align_success(self):
-        u"""Test if align is called in the correct sequence"""
-        # Arbitrary loop (publish joint)
+        u"""Test if align is called in order"""
+        # Loop arbitrarily (publish joint).
         for var in range(0, 20):
             self.joint_state_pub.publish(
                 self.joint_state)
@@ -226,7 +226,7 @@ class TestAngleSensorsAlignmentNode(unittest.TestCase):
 
         self.assertTrue(self.align_angle_sensors_response.success)
 
-        # Mode change invocation check
+        # Check call for mode change
         expect_first_mode_call = ChangeExxxDriveMode.Request()
         expect_first_mode_call.drive_mode_request.drive_modes = [
             ExxxDriveMode(joint='alignment_joint1', value=8),
@@ -241,19 +241,19 @@ class TestAngleSensorsAlignmentNode(unittest.TestCase):
         TestAngleSensorsAlignmentNode.change_mode_mock.assert_has_calls(
             mode_calls)
 
-        # InitActuatorEncoder invocation check
+        # Check call for InitActuatorEncoder
         expect_init_act_call = InitActuatorEncorder.Request()
         expect_init_act_call.joint_names = ['alignment_joint1',
                                             'alignment_joint2']
 
-        # NOTE: There's a vibration issue with machine number 34, so _align_joint_and_actuator is commented
-        # out, thus skipping the verification
+        # NOTE: There is a vibration issue with unit 34, so _align_joint_and_actuator is commented out
+        # Therefore, skip as confirmation
         # self.init_actuator_mock.assert_called_once_with(
         #    expect_init_act_call, InitActuatorEncorder.Response(success=True))
 
     def test_align_fail_on_change_mode(self):
         u"""Failure test in change_mode"""
-        # Arbitrary loop (publish joint)
+        # Loop arbitrarily (publish joint).
         for var in range(0, 20):
             self.joint_state_pub.publish(
                 self.joint_state)
@@ -281,7 +281,7 @@ class TestAngleSensorsAlignmentNode(unittest.TestCase):
             goal_handle.abort()
             return result
 
-        # Arbitrary loop (publish joint)
+        # Loop arbitrarily (publish joint).
         for var in range(0, 20):
             self.joint_state_pub.publish(
                 self.joint_state)
