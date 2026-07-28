@@ -1,5 +1,5 @@
 #! /usr/bin/env python3
-# Copyright (c) 2024 TOYOTA MOTOR CORPORATION
+# Copyright (c) 2026 TOYOTA MOTOR CORPORATION
 # All rights reserved.
 # Redistribution and use in source and binary forms, with or without
 # modification, are permitted (subject to the limitations in the disclaimer
@@ -24,7 +24,7 @@
 # LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
 # OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 # DAMAGE.
-u"""Bumper behavior generation node"""
+u"""Bumper Behavior Generation Node"""
 import threading
 
 from controller_manager_msgs.srv import SwitchController
@@ -52,7 +52,7 @@ _TARGET_CONTROLLER_LIST = [
 
 
 class HsrbBumperStopNode(HsrbBumperBase):
-    u"""Class providing bumper behavior"""
+    u"""Class that provides bumper behavior"""
 
     def __init__(self, node):
         self._node = node
@@ -61,11 +61,11 @@ class HsrbBumperStopNode(HsrbBumperBase):
         self._lock = threading.Lock()
 
         # Whether the bumper was pressed
-        # Once pressed, it becomes True and is not cleared until the reset service is called
+        # Once pressed, it remains True until the reset service is called
         self._is_bumper_on = False
         # Whether the controller has stopped
         self._is_stop_controller = False
-        # Controller service activation flag
+        # Startup flag for the controller service
         self._is_controller_service = False
 
         self._enable_emergency_stop = bumper_utils.get_parameter(
@@ -94,15 +94,15 @@ class HsrbBumperStopNode(HsrbBumperBase):
             Bool,
             'base_f_bumper_sensor',
             self._front_bumper_callback,
-            1, callback_group=self._callback_group)
+            10, callback_group=self._callback_group)
         self._rear_bumper_sub = self._node.create_subscription(
             Bool,
             'base_b_bumper_sensor',
             self._rear_bumper_callback,
-            1, callback_group=self._callback_group)
+            10, callback_group=self._callback_group)
 
     def _front_bumper_callback(self, front_bumper_on):
-        u"""Callback to get the On, Off state of the Fr bumper
+        u"""Callback to get the On/Off state of the Fr bumper
 
         Args:
           front_bumper_on(Bool): State of the Fr bumper
@@ -116,7 +116,7 @@ class HsrbBumperStopNode(HsrbBumperBase):
                 self._is_stop_controller = is_stop
 
     def _rear_bumper_callback(self, rear_bumper_on):
-        u"""Callback to get the On, Off state of the Rr bumper
+        u"""Callback to get the On/Off state of the Rr bumper
 
         Args:
           rear_bumper_on(Bool): State of the Rr bumper
@@ -131,14 +131,13 @@ class HsrbBumperStopNode(HsrbBumperBase):
 
     def _send_controller_req(self, start_controllers, stop_controllers, strictness):
         req = SwitchController.Request()
-        req.start_controllers = start_controllers
-        req.stop_controllers = stop_controllers
+        req.activate_controllers = start_controllers
+        req.deactivate_controllers = stop_controllers
         req.strictness = strictness
 
         event = threading.Event()
 
         def done_callback(future):
-            nonlocal event
             event.set()
 
         res = self._controller_switcher.call_async(req)
@@ -153,7 +152,7 @@ class HsrbBumperStopNode(HsrbBumperBase):
         return res.ok
 
     def _stop_controller(self):
-        u"""Send Stop service to controller_manager"""
+        u"""Send a Stop service to the controller manager"""
         is_ok = self._send_controller_req(
             [], self._stop_target_controller_list, _BEST_EFFORT)
 

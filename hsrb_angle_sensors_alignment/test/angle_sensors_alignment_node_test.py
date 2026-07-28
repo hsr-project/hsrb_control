@@ -1,5 +1,5 @@
 #! /usr/bin/env python
-# Copyright (c) 2025 TOYOTA MOTOR CORPORATION
+# Copyright (c) 2026 TOYOTA MOTOR CORPORATION
 # All rights reserved.
 # Redistribution and use in source and binary forms, with or without
 # modification, are permitted (subject to the limitations in the disclaimer
@@ -47,14 +47,18 @@ import launch_testing
 
 import pytest
 
+from rcl_interfaces.msg import (
+    ParameterType,
+    SetParametersResult,
+)
+from rcl_interfaces.srv import SetParameters
+
 import rclpy
 
 from rclpy.action import ActionClient, ActionServer
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 
 from sensor_msgs.msg import JointState
-from tmc_control_msgs.msg import ExxxDriveMode
-from tmc_control_msgs.srv import ChangeExxxDriveMode
 from tmc_control_msgs.srv import InitActuatorEncorder
 
 
@@ -84,14 +88,15 @@ TRANSFER_TIME = 1.0
 
 class TestAngleSensorsAlignmentNode(unittest.TestCase):
     init_actuator_mock = unittest.mock.Mock()
-    change_mode_mock = unittest.mock.Mock()
+    arm_set_parameters_mock = unittest.mock.Mock()
+    head_set_parameters_mock = unittest.mock.Mock()
     arm_trajectory_mock = unittest.mock.Mock()
     head_trajectory_mock = unittest.mock.Mock()
     joint_state = JointState()
 
     @classmethod
     def setUpClass(cls):
-        u"""Preparation of mock services, publishers, and actions"""
+        u"""Preparation of mocks for services, publishers, and actions"""
         if not rclpy.ok():
             rclpy.init()
         cls.node = rclpy.create_node('test_angle_sensors_alignment_node')
@@ -102,10 +107,15 @@ class TestAngleSensorsAlignmentNode(unittest.TestCase):
             InitActuatorEncorder,
             '/initialize_actuator_encorder',
             cls.init_actuator_mock)
-        cls.change_mode_service = cls.node.create_service(
-            ChangeExxxDriveMode,
-            '/change_drive_mode',
-            cls.change_mode_mock)
+
+        cls.arm_set_parameters_service = cls.node.create_service(
+            SetParameters,
+            '/arm_trajectory_controller' + '/set_parameters',
+            cls.arm_set_parameters_mock)
+        cls.head_set_parameters_service = cls.node.create_service(
+            SetParameters,
+            '/head_trajectory_controller' + '/set_parameters',
+            cls.head_set_parameters_mock)
 
         cls.arm_action = ActionServer(
             cls.node,
@@ -132,7 +142,7 @@ class TestAngleSensorsAlignmentNode(unittest.TestCase):
         cls.executor_thread = threading.Thread(
             target=cls.executor.spin, daemon=True)
         cls.executor_thread.start()
-        u"""Test if align is called in order"""
+        u"""Test whether align is called in the correct sequence"""
         cls.align_client = ActionClient(
             cls.action_node,
             AlignAngleSensors,
@@ -146,23 +156,21 @@ class TestAngleSensorsAlignmentNode(unittest.TestCase):
         cls.align_client1.wait_for_server(timeout_sec=2.0)
 
     def setUp(self):
-        u"""Mock generation and setting return values"""
+        u"""Mock generation and return value setup"""
         TestAngleSensorsAlignmentNode.init_actuator_mock.reset_mock()
-        TestAngleSensorsAlignmentNode.change_mode_mock.reset_mock()
+        TestAngleSensorsAlignmentNode.arm_set_parameters_mock.reset_mock()
+        TestAngleSensorsAlignmentNode.head_set_parameters_mock.reset_mock()
         TestAngleSensorsAlignmentNode.arm_trajectory_mock.reset_mock()
         TestAngleSensorsAlignmentNode.head_trajectory_mock.reset_mock()
         TestAngleSensorsAlignmentNode.init_actuator_mock.side_effect = self.init_actuator
-        TestAngleSensorsAlignmentNode.change_mode_mock.side_effect = self.change_mode
+        TestAngleSensorsAlignmentNode.arm_set_parameters_mock.side_effect = self.set_parameters_side_effect
+        TestAngleSensorsAlignmentNode.head_set_parameters_mock.side_effect = self.set_parameters_side_effect
         TestAngleSensorsAlignmentNode.arm_trajectory_mock.side_effect = self.action_arm_succeeded
 
         self.joint_state.name = \
             ['alignment_joint1', 'alignment_joint2', 'non_alignment_joint']
         self.joint_state.position = [0.1, 0.2, 0.3]
         self._lock = threading.Lock()
-
-    def change_mode(self, request, response):
-        response.success = self.change_mode_result
-        return response
 
     def init_actuator(self, request, response):
         response.success = True
@@ -180,18 +188,25 @@ class TestAngleSensorsAlignmentNode(unittest.TestCase):
         goal_handle.succeed()
         return result
 
+    def set_parameters_side_effect(self, request, response):
+        for _ in request.parameters:
+            res = SetParametersResult()
+            res.successful = self.change_mode_result
+            response.results.append(res)
+        return response
+
     # Called upon receiving the response of align_angle_sensors
     def action_align_angle_sensors_response(self, future):
         goal_handle = future.result()
         if not goal_handle.accepted:
             return
-        # Retrieve results
+        # Retrieve the result
         self.result_future = goal_handle.get_result_async()
         self.result_future.add_done_callback(
             self.action_align_angle_sensors_result)
         return
-    # Called upon receiving the result of align_angle_sensors
 
+    # Called upon receiving the result of align_angle_sensors
     def action_align_angle_sensors_result(self, future):
         self.align_angle_sensors_response = future.result().result
         print(self.align_angle_sensors_response)
@@ -203,7 +218,7 @@ class TestAngleSensorsAlignmentNode(unittest.TestCase):
         return
 
     def test_align_success(self):
-        u"""Test if align is called in order"""
+        u"""Test whether align is called in the correct sequence"""
         # Loop arbitrarily (publish joint).
         for var in range(0, 20):
             self.joint_state_pub.publish(
@@ -226,33 +241,49 @@ class TestAngleSensorsAlignmentNode(unittest.TestCase):
 
         self.assertTrue(self.align_angle_sensors_response.success)
 
-        # Check call for mode change
-        expect_first_mode_call = ChangeExxxDriveMode.Request()
-        expect_first_mode_call.drive_mode_request.drive_modes = [
-            ExxxDriveMode(joint='alignment_joint1', value=8),
-            ExxxDriveMode(joint='alignment_joint2', value=2)]
-        expect_second_mode_call = ChangeExxxDriveMode.Request()
-        expect_second_mode_call.drive_mode_request.drive_modes = [
-            ExxxDriveMode(joint='alignment_joint1', value=5),
-            ExxxDriveMode(joint='alignment_joint2', value=3)]
-
-        mode_calls = [unittest.mock.call(expect_first_mode_call, ChangeExxxDriveMode.Response(success=True)),
-                      unittest.mock.call(expect_second_mode_call, ChangeExxxDriveMode.Response(success=True))]
-        TestAngleSensorsAlignmentNode.change_mode_mock.assert_has_calls(
-            mode_calls)
-
-        # Check call for InitActuatorEncoder
+        # Check the call of InitActuatorEncoder
         expect_init_act_call = InitActuatorEncorder.Request()
         expect_init_act_call.joint_names = ['alignment_joint1',
                                             'alignment_joint2']
 
-        # NOTE: There is a vibration issue with unit 34, so _align_joint_and_actuator is commented out
-        # Therefore, skip as confirmation
-        # self.init_actuator_mock.assert_called_once_with(
-        #    expect_init_act_call, InitActuatorEncorder.Response(success=True))
+        self.init_actuator_mock.assert_called_once_with(
+            expect_init_act_call, InitActuatorEncorder.Response(success=True))
+
+        # Check the call of mode change
+        self.assertEqual(self.arm_set_parameters_mock.call_count, 2)
+
+        arm_first_call_parameters = self.arm_set_parameters_mock.call_args_list[0][0][0].parameters
+        self.assertEqual(len(arm_first_call_parameters), 1)
+        self.assertEqual(arm_first_call_parameters[0].name,
+                         'joint_trajectory_action.alignment_joint2.target_control_mode')
+        self.assertEqual(arm_first_call_parameters[0].value.type, ParameterType.PARAMETER_INTEGER)
+        self.assertEqual(arm_first_call_parameters[0].value.integer_value, 2)
+
+        arm_second_call_parameters = self.arm_set_parameters_mock.call_args_list[1][0][0].parameters
+        self.assertEqual(len(arm_second_call_parameters), 1)
+        self.assertEqual(arm_second_call_parameters[0].name,
+                         'joint_trajectory_action.alignment_joint2.target_control_mode')
+        self.assertEqual(arm_second_call_parameters[0].value.type, ParameterType.PARAMETER_INTEGER)
+        self.assertEqual(arm_second_call_parameters[0].value.integer_value, 3)
+
+        self.assertEqual(self.head_set_parameters_mock.call_count, 2)
+
+        head_first_call_parameters = self.head_set_parameters_mock.call_args_list[0][0][0].parameters
+        self.assertEqual(len(head_first_call_parameters), 1)
+        self.assertEqual(head_first_call_parameters[0].name,
+                         'joint_trajectory_action.alignment_joint1.target_control_mode')
+        self.assertEqual(head_first_call_parameters[0].value.type, ParameterType.PARAMETER_INTEGER)
+        self.assertEqual(head_first_call_parameters[0].value.integer_value, 8)
+
+        head_second_call_parameters = self.head_set_parameters_mock.call_args_list[1][0][0].parameters
+        self.assertEqual(len(head_second_call_parameters), 1)
+        self.assertEqual(head_second_call_parameters[0].name,
+                         'joint_trajectory_action.alignment_joint1.target_control_mode')
+        self.assertEqual(head_second_call_parameters[0].value.type, ParameterType.PARAMETER_INTEGER)
+        self.assertEqual(head_second_call_parameters[0].value.integer_value, 5)
 
     def test_align_fail_on_change_mode(self):
-        u"""Failure test in change_mode"""
+        u"""Failure test for change_mode"""
         # Loop arbitrarily (publish joint).
         for var in range(0, 20):
             self.joint_state_pub.publish(
@@ -274,7 +305,7 @@ class TestAngleSensorsAlignmentNode(unittest.TestCase):
         self.assertFalse(self.align_angle_sensors_response.success)
 
     def test_align_fail_on_init_act(self):
-        u"""Failure test in init_act"""
+        u"""Failure test for init_act"""
         def action_arm_aborted(goal_handle):
             result = FollowJointTrajectory.Result()
             result.error_code = FollowJointTrajectory.Result().GOAL_TOLERANCE_VIOLATED

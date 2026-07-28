@@ -1,5 +1,5 @@
 #! /usr/bin/env python
-# Copyright (c) 2025 TOYOTA MOTOR CORPORATION
+# Copyright (c) 2026 TOYOTA MOTOR CORPORATION
 # All rights reserved.
 # Redistribution and use in source and binary forms, with or without
 # modification, are permitted (subject to the limitations in the disclaimer
@@ -35,10 +35,17 @@ from rclpy.executors import MultiThreadedExecutor
 def main():
     rclpy.init()
     executor = MultiThreadedExecutor()
+
     alinment_node = AngleSensorsAlignment('angle_sensors_alignment', executor)
-    rclpy.spin(alinment_node)
-    alinment_node.destroy_node()
-    rclpy.shutdown()
+
+    try:
+        executor.add_node(alinment_node)
+        executor.spin()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        executor.shutdown()
+        alinment_node.destroy_node()
 
 
 if __name__ == '__main__':

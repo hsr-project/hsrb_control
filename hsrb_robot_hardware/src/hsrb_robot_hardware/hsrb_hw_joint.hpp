@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2024 TOYOTA MOTOR CORPORATION
+Copyright (c) 2026 TOYOTA MOTOR CORPORATION
 All rights reserved.
 Redistribution and use in source and binary forms, with or without
 modification, are permitted (subject to the limitations in the disclaimer
@@ -35,6 +35,7 @@ DAMAGE.
 #include <string>
 #include <vector>
 
+#include <hardware_interface/handle.hpp>
 #include <hardware_interface/types/hardware_interface_type_values.hpp>
 #include <transmission_interface/simple_transmission.hpp>
 
@@ -81,7 +82,7 @@ struct JointValues {
   }
 };
 
-// Since only double type can be exchanged in ros2_control, define a util class to handle int (bit sequence)
+// Since ros2_control can only handle double type, define a util class to handle int (bit sequence)
 template<typename Type>
 class AlarmStatus {
  public:
@@ -137,7 +138,7 @@ class ConnectionError {
   double error_rate_;
 };
 
-// Since only double type can be exchanged in ros2_control, define a util class to handle bool type
+// Since ros2_control can only handle double type, define a util class to handle bool type
 class BoolValue {
  public:
   BoolValue() { Set(false); }
@@ -197,7 +198,7 @@ class ActiveJoint {
   ActiveJoint(const JointCommunication::Ptr& comm, const JointParameters& params);
   virtual ~ActiveJoint() = default;
 
-  // Matching the function names of hardware_interface::SystemInterface
+  // Aligned with the function names of hardware_interface::SystemInterface
   virtual std::vector<hardware_interface::StateInterface> export_state_interfaces();
   virtual std::vector<hardware_interface::CommandInterface> export_command_interfaces();
 
@@ -207,7 +208,7 @@ class ActiveJoint {
   virtual void write();
 
   std::string joint_name() const { return params_.joint_name; }
-  bool ResetEncoderPosition();
+  virtual bool ResetEncoderPosition();
 
  protected:
   void UpdateErrorStatus(const boost::system::error_code& error);
@@ -215,12 +216,12 @@ class ActiveJoint {
   JointCommunication::Ptr comm_;
   JointParameters params_;
 
-  // Since there are also branches in the switch statement depending on drive_mode, int type is preferable
-  // However, since StateInterface receives a double pointer, prepare double as well
+  // Since there are branches in the switch statement depending on drive_mode, int type is preferable
+  // However, since StateInterface accepts double pointers, prepare double as well
   int8_t drive_mode_;
   double drive_mode_out_;
   // If command_drive_mode is a negative value, it is considered as no command value
-  // It would be nice to use optional, but it can't be passed to CommandInterface, so it can't be helped
+  // It would be better to use optional, but it cannot be passed to CommandInterface, so it can't be helped
   double command_drive_mode_;
 
   JointValues::Ptr jnt_curr_;
@@ -229,6 +230,8 @@ class ActiveJoint {
 
   JointValues::Ptr jnt_cmd_;
   JointValues::Ptr act_cmd_;
+  double command_current_;
+  double reset_zero_position_;
   std::shared_ptr<transmission_interface::Transmission> cmd_transmission_;
 
   DiagnosticInfo::Ptr diag_info_;
@@ -263,6 +266,26 @@ class GripperActiveJoint : public ActiveJoint {
 
   BoolValue grasping_flag_curr_;
   BoolValue grasping_flag_cmd_;
+};
+
+// DOB/RTOB observation class
+class GripperObserverJoint : public ActiveJoint {
+ public:
+  using Ptr = std::shared_ptr<GripperObserverJoint>;
+
+  GripperObserverJoint(const ObserverCommunication::Ptr& comm, const JointParameters& params);
+  virtual ~GripperObserverJoint() = default;
+
+  std::vector<hardware_interface::StateInterface> export_state_interfaces() override;
+
+  void start() override;
+  void read() override;
+
+ private:
+  ObserverCommunication::Ptr observer_comm_;
+
+  double present_dob_;
+  double present_rtob_;
 };
 
 }  // namespace hsrb_robot_hardware

@@ -1,4 +1,4 @@
-# Copyright (c) 2025 TOYOTA MOTOR CORPORATION
+# Copyright (c) 2026 TOYOTA MOTOR CORPORATION
 # All rights reserved.
 # Redistribution and use in source and binary forms, with or without
 # modification, are permitted (subject to the limitations in the disclaimer
@@ -26,21 +26,21 @@
 # -*- coding: utf-8 -*-
 u"""angle_sensors_alignment Joint Angle Position Adjustment
 
-Action to synchronize joint encoder and motor encoder at a specific position
-Providing node.
+An action to synchronize the joint encoder and motor encoder at a specific position.
+Provides a node.
 
-In HSR-Beetle, to ensure reproducibility of joint angles, the neck joint and elevation need to be moved to a predetermined position
-and the joint angles need to be resynchronized there. This is a node that calls the service according to the settings.
+In HSR-Beetle, to ensure reproducibility of joint angles, joints such as the neck and lift are moved to a predefined position
+where the joint angles need to be resynchronized. This is a node that calls the service according to the settings.
 
 When the service is called, the following operations are performed. (joint_name) represents the joint name.
-1. Obtain joints where (joint_name).need_alignment is True
-2. Obtain (joint_name).alignment_pos
+1. Retrieve joints where (joint_name).need_alignment is True.
+2. Retrieve (joint_name).alignment_pos.
 3. Change to (joint_name).alignment_mode.
-4. Obtain joint_state, replace joints where need_alignment is True with alignment_pos, and
-   call /xxx_controller/follow_trajectory action
-5. Call initialize_actuator_encoder. * It vibrates on unit 34, so currently commented out
-6. Change to (joint_name).default_drive_mode
-7. If any of these flows fail, return False, if all succeed, return True
+4. Obtain joint_state, replace joints where need_alignment is True with alignment_pos,
+   and call the /xxx_controller/follow_trajectory action.
+5. Call initialize_actuator_encoder. * For unit 34, this causes vibration, so it is currently commented out.
+6. Change to (joint_name).default_drive_mode.
+7. If any of these steps fail, return False; if all succeed, return True.
 """
 import threading
 import time
@@ -50,6 +50,11 @@ from control_msgs.action import FollowJointTrajectory
 
 from hsrb_angle_sensors_alignment_msgs.action import AlignAngleSensors
 
+from rcl_interfaces.msg import (
+    Parameter,
+    ParameterType,
+)
+from rcl_interfaces.srv import SetParameters
 import rclpy
 from rclpy.action import (
     ActionClient,
@@ -60,12 +65,13 @@ from rclpy.action import (
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import JointState
-from tmc_control_msgs.msg import ExxxDriveMode
-from tmc_control_msgs.srv import ChangeExxxDriveMode
 from tmc_control_msgs.srv import InitActuatorEncorder
 from trajectory_msgs.msg import JointTrajectoryPoint
 
+
 TRANSFER_TIME = 1.0
+# TODO(Takeshita) パラメータにする
+CONTROLLERS = ['head_trajectory_controller', 'arm_trajectory_controller']
 
 
 class AngleSensorAlignmentError(Exception):
@@ -77,10 +83,10 @@ class AngleSensorAlignmentError(Exception):
 
 
 class AngleSensorsAlignment(Node):
-    u"""Class providing encoder synchronization service"""
+    u"""A class that provides a service for encoder synchronization."""
 
     def __init__(self, node_name, executor):
-        u"""Parameter acquisition and action, topic setting
+        u"""Parameter retrieval, action, and topic settings.
 
         Keyword argument:
 
@@ -142,7 +148,7 @@ class AngleSensorsAlignment(Node):
             execute_callback=self._align_callback)
 
     def _state_callback(self, joint_state):
-        u"""Callback for joint_state. Just save it.
+        u"""Callback for joint_state. Simply saves it.
 
         Keyword argument:
         joint_state -- Received JointState message
@@ -152,36 +158,49 @@ class AngleSensorsAlignment(Node):
         with self._lock:
             self._joint_state = joint_state
 
+    def _wait_future(self, future, timeout_sec=None):
+        start = time.time()
+        while rclpy.ok() and not future.done():
+            if timeout_sec is not None and (time.time() - start) > timeout_sec:
+                break
+            time.sleep(0.01)
+
     def _change_mode(self, which_mode):
         u"""Function to change mode.
 
         Keyword argument:
-        which_mode -- Mode to change
+        which_mode -- Mode to change to
 
         Returns: None
         """
-        change_drive_mode = self.create_client(
-            ChangeExxxDriveMode, '/change_drive_mode')
-        change_drive_mode.wait_for_service()
-        drive_mode_request = ChangeExxxDriveMode.Request()
-        drive_modes = []
-        for joint_name, value in self._alignment_joints.items():
-            drive_modes.append(
-                ExxxDriveMode(joint=joint_name, value=value[which_mode]))
-        drive_mode_request.drive_mode_request.drive_modes = drive_modes
-        drive_mode_future = change_drive_mode.call_async(drive_mode_request)
-        self.get_logger().info('drive mode change')
-        self.executor.spin_until_future_complete(
-            drive_mode_future, timeout_sec=1.0)
-        drive_mode_result = drive_mode_future.result()
-        self.get_logger().info('drive mode change comp')
-        if drive_mode_result is None:
-            raise AngleSensorAlignmentError('cannot change drive mode')
-        if not drive_mode_result.success:
-            raise AngleSensorAlignmentError('cannot change drive mode')
+        for controller_name in CONTROLLERS:
+            joints = self.get_parameter(controller_name + '.joints').value
+
+            request = SetParameters.Request()
+            for joint_name, value in self._alignment_joints.items():
+                if joint_name not in joints:
+                    continue
+                param = Parameter()
+                param.name = f'joint_trajectory_action.{joint_name}.target_control_mode'
+                param.value.type = ParameterType.PARAMETER_INTEGER
+                param.value.integer_value = value[which_mode]
+                request.parameters.append(param)
+            if len(request.parameters) == 0:
+                continue
+
+            client = self.create_client(SetParameters, f'/{controller_name}/set_parameters')
+            client.wait_for_service()
+            set_parameter_future = client.call_async(request)
+            self.get_logger().info(f'drive mode change request sent to {controller_name}')
+            self._wait_future(set_parameter_future, timeout_sec=1.0)
+            set_parameter_result = set_parameter_future.result()
+            if set_parameter_result is None:
+                raise AngleSensorAlignmentError('cannot change drive mode')
+            if not all(result.successful for result in set_parameter_result.results):
+                raise AngleSensorAlignmentError('cannot change drive mode')
 
     def _align_joint_and_actuator(self):
-        u"""Call synchronization service for actuator encoder and joint encoder
+        u"""Call the synchronization service for actuator encoder and joint encoder.
 
         Keyword argument:
 
@@ -194,8 +213,8 @@ class AngleSensorsAlignment(Node):
         init_actuator_encorder_request.joint_names = self._alignment_joints.keys()
         init_actuator_encorder_future = init_actuator_encorder.call_async(
             init_actuator_encorder_request)
-        self.executor.spin_until_future_complete(
-            init_actuator_encorder_future, timeout_sec=1.0)
+        # Wait until future is complete
+        self._wait_future(init_actuator_encorder_future, timeout_sec=1.0)
         init_actuator_encorder_result = init_actuator_encorder_future.result()
 
         if init_actuator_encorder_result is None:
@@ -204,10 +223,10 @@ class AngleSensorsAlignment(Node):
             raise AngleSensorAlignmentError('cannot init actuator encorder.')
 
     def _change_to_alignment_pose(self, trajectory_controller):
-        u"""Call posture transition controller.
+        u"""Call the posture transition controller.
 
-        Joints defined in alignment_joints are given specified joint angles, and
-        joints not defined are given current values
+        Joints defined in alignment_joints are set to the specified joint angles,
+        while undefined joints are set to their current values.
 
         Keyword argument:
         trajectory_controller -- Joint trajectory controller
@@ -227,7 +246,7 @@ class AngleSensorsAlignment(Node):
             trajectory_controller + '.joints').value
         goal_point = JointTrajectoryPoint()
         for joint in goal.trajectory.joint_names:
-            # If in alignment_joints, put alignment_pos, otherwise put joint_state
+            # If in alignment_joints, set alignment_pos; otherwise, set joint_state.
             if joint in self._alignment_joints:
                 goal_point.positions.append(self._alignment_joints[joint][0])
                 goal_point.velocities.append(0.0)
@@ -249,7 +268,6 @@ class AngleSensorsAlignment(Node):
 
         self.alignment_pose_response = None
         while rclpy.ok():
-            self.executor.spin_once(timeout_sec=1.0)
             if trajectory_client_future.done():
                 goal_status = trajectory_client_future.result()
                 if (goal_status.status != GoalStatus.STATUS_UNKNOWN) and \
@@ -290,27 +308,35 @@ class AngleSensorsAlignment(Node):
             # Change drive mode
             self._feedback.percent_complete = 0.0
             goal_handle.publish_feedback(self._feedback)
+
             self._change_mode(1)
-            self._feedback.percent_complete = 20.0
+            self._feedback.percent_complete = 14.0
             goal_handle.publish_feedback(self._feedback)
 
             self._change_to_alignment_pose('head_trajectory_controller')
-            self._feedback.percent_complete = 40.0
+            self._feedback.percent_complete = 29.0
             goal_handle.publish_feedback(self._feedback)
-
             time.sleep(TRANSFER_TIME)
 
             self._change_to_alignment_pose('arm_trajectory_controller')
-            self._feedback.percent_complete = 60.0
+            self._feedback.percent_complete = 43.0
             goal_handle.publish_feedback(self._feedback)
             time.sleep(TRANSFER_TIME)
 
-            # NOTE: It vibrates on unit 34.
-            # self._align_joint_and_actuator()
-            self._feedback.percent_complete = 80.0
+            self._align_joint_and_actuator()
+            self._feedback.percent_complete = 57.0
             goal_handle.publish_feedback(self._feedback)
 
             self._change_mode(2)
+            self._feedback.percent_complete = 71.0
+            goal_handle.publish_feedback(self._feedback)
+
+            # No need to wait for stability here; this is an operation to revert the control mode.
+            self._change_to_alignment_pose('head_trajectory_controller')
+            self._feedback.percent_complete = 86.0
+            goal_handle.publish_feedback(self._feedback)
+
+            self._change_to_alignment_pose('arm_trajectory_controller')
             self._feedback.percent_complete = 100.0
             goal_handle.publish_feedback(self._feedback)
 

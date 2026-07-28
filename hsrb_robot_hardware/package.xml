@@ -1,6 +1,6 @@
 <package format="3">
   <name>hsrb_robot_hardware</name>
-  <version>2.2.0</version>
+  <version>3.0.0</version>
   <description>The main loop of hsrb hardware.</description>
 
   <maintainer email="xr-hsr-support@mail.toyota.co.jp">HSR Support</maintainer>

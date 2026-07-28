@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2024 TOYOTA MOTOR CORPORATION
+Copyright (c) 2026 TOYOTA MOTOR CORPORATION
 All rights reserved.
 Redistribution and use in source and binary forms, with or without
 modification, are permitted (subject to the limitations in the disclaimer
@@ -134,7 +134,7 @@ TEST(HsrbHwTest, ExportCommandInterfaces) {
   EXPECT_EQ(hardware.on_init(CreateTestInfo()), CallbackReturn::SUCCESS);
 
   auto interfaces = hardware.export_command_interfaces();
-  EXPECT_EQ(interfaces.size(), 22);
+  EXPECT_EQ(interfaces.size(), 24);
 }
 
 TEST(HsrbHwTest, OnActivateDeactivate) {
@@ -162,14 +162,71 @@ TEST(HsrbHwTest, Read) {
   EXPECT_EQ(hardware.read(rclcpp::Time(), rclcpp::Duration(0, 0)), hardware_interface::return_type::OK);
 }
 
+TEST(HsrbHwTest, ReadIsSkippedWhenEmergencyStop) {
+  HsrbHwTestTarget<MockNetworkSuccess, MockProtocolReadHashSuccess> hardware;
+  EXPECT_EQ(hardware.on_init(CreateTestInfo()), CallbackReturn::SUCCESS);
+  EXPECT_EQ(hardware.on_configure(rclcpp_lifecycle::State()), CallbackReturn::SUCCESS);
+  EXPECT_EQ(hardware.on_activate(rclcpp_lifecycle::State()), CallbackReturn::SUCCESS);
+
+  hardware.set_emergency_stop(true);
+
+  EXPECT_CALL(*std::dynamic_pointer_cast<ActiveJointMock>(hardware.active_joints()[0]), read()).Times(0);
+  EXPECT_CALL(*std::dynamic_pointer_cast<GripperActiveJointMock>(hardware.active_joints()[1]), read()).Times(0);
+
+  EXPECT_EQ(hardware.read(rclcpp::Time(), rclcpp::Duration(0, 0)), hardware_interface::return_type::OK);
+}
+
 TEST(HsrbHwTest, Write) {
   HsrbHwTestTarget<MockNetworkSuccess, MockProtocolReadHashSuccess> hardware;
   EXPECT_EQ(hardware.on_init(CreateTestInfo()), CallbackReturn::SUCCESS);
   EXPECT_EQ(hardware.on_configure(rclcpp_lifecycle::State()), CallbackReturn::SUCCESS);
 
   EXPECT_CALL(*std::dynamic_pointer_cast<ActiveJointMock>(hardware.active_joints()[0]), write()).Times(1);
+  EXPECT_CALL(*std::dynamic_pointer_cast<ActiveJointMock>(hardware.active_joints()[0]),
+              ResetEncoderPosition()).Times(0);
   EXPECT_CALL(*std::dynamic_pointer_cast<GripperActiveJointMock>(hardware.active_joints()[1]), write()).Times(1);
+  EXPECT_CALL(*std::dynamic_pointer_cast<GripperActiveJointMock>(hardware.active_joints()[1]),
+              ResetEncoderPosition()).Times(0);
   EXPECT_EQ(hardware.on_activate(rclcpp_lifecycle::State()), CallbackReturn::SUCCESS);
+  EXPECT_EQ(hardware.write(rclcpp::Time(), rclcpp::Duration(0, 0)), hardware_interface::return_type::OK);
+
+  tmc_control_msgs::srv::InitActuatorEncorder::Request req;
+  req.joint_names = {"test_joint"};
+  tmc_control_msgs::srv::InitActuatorEncorder::Response res;
+  hardware.InitActuatorEncorderCallback(std::make_shared<tmc_control_msgs::srv::InitActuatorEncorder::Request>(req),
+                                        std::make_shared<tmc_control_msgs::srv::InitActuatorEncorder::Response>(res));
+
+  EXPECT_CALL(*std::dynamic_pointer_cast<ActiveJointMock>(hardware.active_joints()[0]), write()).Times(1);
+  EXPECT_CALL(*std::dynamic_pointer_cast<ActiveJointMock>(hardware.active_joints()[0]),
+              ResetEncoderPosition()).Times(1);
+  EXPECT_CALL(*std::dynamic_pointer_cast<GripperActiveJointMock>(hardware.active_joints()[1]), write()).Times(1);
+  EXPECT_CALL(*std::dynamic_pointer_cast<GripperActiveJointMock>(hardware.active_joints()[1]),
+              ResetEncoderPosition()).Times(0);
+  EXPECT_EQ(hardware.write(rclcpp::Time(), rclcpp::Duration(0, 0)), hardware_interface::return_type::OK);
+
+  EXPECT_CALL(*std::dynamic_pointer_cast<ActiveJointMock>(hardware.active_joints()[0]), write()).Times(1);
+  EXPECT_CALL(*std::dynamic_pointer_cast<ActiveJointMock>(hardware.active_joints()[0]),
+              ResetEncoderPosition()).Times(0);
+  EXPECT_CALL(*std::dynamic_pointer_cast<GripperActiveJointMock>(hardware.active_joints()[1]), write()).Times(1);
+  EXPECT_CALL(*std::dynamic_pointer_cast<GripperActiveJointMock>(hardware.active_joints()[1]),
+              ResetEncoderPosition()).Times(0);
+  EXPECT_EQ(hardware.write(rclcpp::Time(), rclcpp::Duration(0, 0)), hardware_interface::return_type::OK);
+}
+
+TEST(HsrbHwTest, WriteIsSkippedWhenEmergencyStop) {
+  HsrbHwTestTarget<MockNetworkSuccess, MockProtocolReadHashSuccess> hardware;
+  EXPECT_EQ(hardware.on_init(CreateTestInfo()), CallbackReturn::SUCCESS);
+  EXPECT_EQ(hardware.on_configure(rclcpp_lifecycle::State()), CallbackReturn::SUCCESS);
+  EXPECT_EQ(hardware.on_activate(rclcpp_lifecycle::State()), CallbackReturn::SUCCESS);
+
+  hardware.set_emergency_stop(true);
+
+  EXPECT_CALL(*std::dynamic_pointer_cast<ActiveJointMock>(hardware.active_joints()[0]), write()).Times(0);
+  EXPECT_CALL(*std::dynamic_pointer_cast<ActiveJointMock>(hardware.active_joints()[0]),
+              ResetEncoderPosition()).Times(0);
+  EXPECT_CALL(*std::dynamic_pointer_cast<GripperActiveJointMock>(hardware.active_joints()[1]), write()).Times(0);
+  EXPECT_CALL(*std::dynamic_pointer_cast<GripperActiveJointMock>(hardware.active_joints()[1]),
+              ResetEncoderPosition()).Times(0);
   EXPECT_EQ(hardware.write(rclcpp::Time(), rclcpp::Duration(0, 0)), hardware_interface::return_type::OK);
 }
 

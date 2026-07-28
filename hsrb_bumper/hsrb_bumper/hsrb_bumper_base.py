@@ -1,5 +1,5 @@
 #! /usr/bin/env python3
-# Copyright (c) 2024 TOYOTA MOTOR CORPORATION
+# Copyright (c) 2026 TOYOTA MOTOR CORPORATION
 # All rights reserved.
 # Redistribution and use in source and binary forms, with or without
 # modification, are permitted (subject to the limitations in the disclaimer
@@ -40,7 +40,7 @@ class HsrbBumperBase(object):
 
     @abstractmethod
     def front_bumper_callback(self, front_bumper_on):
-        """Callback when collision of front bumper is detected
+        """Use for callback when collision of front bumper is detected
 
         Args:
             front_bumper_on (bool):
@@ -50,7 +50,7 @@ class HsrbBumperBase(object):
 
     @abstractmethod
     def rear_bumper_callback(self, rear_bumper_on):
-        """Callback when collision of rear bumper is detected
+        """Use for callback when collision of rear bumper is detected
 
         Args:
             rear_bumper_on (bool):

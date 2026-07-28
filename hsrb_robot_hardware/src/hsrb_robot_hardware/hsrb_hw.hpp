@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2024 TOYOTA MOTOR CORPORATION
+Copyright (c) 2026 TOYOTA MOTOR CORPORATION
 All rights reserved.
 Redistribution and use in source and binary forms, with or without
 modification, are permitted (subject to the limitations in the disclaimer
@@ -30,6 +30,7 @@ DAMAGE.
 #ifndef HSRB_ROBOT_HARDWARE_HSRB_HW_HPP_
 #define HSRB_ROBOT_HARDWARE_HSRB_HW_HPP_
 
+#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -37,6 +38,7 @@ DAMAGE.
 #include <hardware_interface/system_interface.hpp>
 #include <hardware_interface/types/hardware_interface_return_values.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include <std_msgs/msg/bool.hpp>
 
 #include <tmc_control_msgs/srv/init_actuator_encorder.hpp>
 #include <tmc_exxx_servo_motor_protocol/exxx_network.hpp>
@@ -79,7 +81,7 @@ class HsrbHwBase : public hardware_interface::SystemInterface {
   void spin_some_thread(const rclcpp::node_interfaces::NodeBaseInterface::SharedPtr node);
 
  protected:
-  // Placed in an easily accessible location for testing, not very good
+  // Placed here for easy access during testing, not very ideal
   std::shared_ptr<tmc_exxx_servo_motor_protocol::INetwork> network_;
   std::shared_ptr<tmc_exxx_servo_motor_protocol::IDynamixelishProtocol> protocol_;
 
@@ -93,6 +95,10 @@ class HsrbHwBase : public hardware_interface::SystemInterface {
   bool is_reset_requested_;
   bool success_init_act_;
   bool do_interrupt_;
+
+  std::atomic_bool emergency_stop_{false};
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr runstop_sub_;
+  void runstopCallback(const std_msgs::msg::Bool::SharedPtr msg);
 };
 
 class HsrbHW : public HsrbHwBase<tmc_exxx_servo_motor_protocol::ExxxNetwork,

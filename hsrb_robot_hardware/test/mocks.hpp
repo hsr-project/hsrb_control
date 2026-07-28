@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2024 TOYOTA MOTOR CORPORATION
+Copyright (c) 2026 TOYOTA MOTOR CORPORATION
 All rights reserved.
 Redistribution and use in source and binary forms, with or without
 modification, are permitted (subject to the limitations in the disclaimer
@@ -104,7 +104,7 @@ class MockProtocol : public tmc_exxx_servo_motor_protocol::IDynamixelishProtocol
   MOCK_METHOD3(ReadHash, boost::system::error_code(uint8_t, std::vector<uint8_t>&, std::vector<uint8_t>&));
   MOCK_METHOD1(SyncParam, boost::system::error_code(uint8_t));
 
-  // It's for testing, so do it easily with public
+  // It's for testing, so make it simple and public
   tmc_exxx_servo_motor_protocol::INetwork::Ptr network;
 };
 
@@ -153,6 +153,7 @@ class JointCommunicationMock : public JointCommunication {
   MOCK_METHOD1(Read, boost::system::error_code(ReadValues&));
   MOCK_METHOD1(WriteCommandPosition, boost::system::error_code(double));
   MOCK_METHOD1(WriteCommandVelocity, boost::system::error_code(double));
+  MOCK_METHOD1(WriteCommandCurrent, boost::system::error_code(double));
   MOCK_METHOD1(SetDriveMode, boost::system::error_code(uint8_t));
   MOCK_METHOD1(GetCommandName, std::string(const int));
 
@@ -161,6 +162,7 @@ class JointCommunicationMock : public JointCommunication {
 
   MOCK_METHOD3(WriteControlTableItem, boost::system::error_code(const std::string&, double, bool));
   MOCK_METHOD2(ReadControlTableItem, boost::system::error_code(const std::string&, double&));
+  MOCK_METHOD1(ResetZeroPosition, boost::system::error_code(double));
 };
 
 class GripperCommunicationMock : public GripperCommunication {
@@ -187,9 +189,42 @@ class GripperCommunicationMock : public GripperCommunication {
 
   MOCK_METHOD3(WriteControlTableItem, boost::system::error_code(const std::string&, double, bool));
   MOCK_METHOD2(ReadControlTableItem, boost::system::error_code(const std::string&, double&));
+  MOCK_METHOD1(ResetZeroPosition, boost::system::error_code(double));
 };
 
-// Mock of joint
+class ObserverCommunicationMock : public ObserverCommunication {
+ public:
+  ObserverCommunicationMock() = default;
+  ObserverCommunicationMock(uint8_t _act_id,
+                            const std::shared_ptr<tmc_exxx_servo_motor_protocol::IDynamixelishProtocol>& _protocol,
+                            const std::shared_ptr<tmc_exxx_servo_motor_protocol::ControlTable>& table)
+      : ObserverCommunication(), act_id(_act_id), protocol(_protocol) {}
+
+  uint8_t act_id;
+  std::shared_ptr<tmc_exxx_servo_motor_protocol::IDynamixelishProtocol> protocol;
+
+  MOCK_METHOD0(ResetAlarm, void());
+  MOCK_METHOD1(ResetDriveMode, void(uint8_t));
+  MOCK_METHOD1(ResetVelocityLimit, void(double));
+  MOCK_METHOD2(GetCurrentPosition, void(JointAxis, double&));
+  MOCK_METHOD0(ResetPosition, void());
+
+  MOCK_METHOD1(Read, boost::system::error_code(ObserverValues&));
+  MOCK_METHOD1(WriteCommandPosition, boost::system::error_code(double));
+  MOCK_METHOD1(WriteCommandVelocity, boost::system::error_code(double));
+  MOCK_METHOD1(WriteCommandCurrent, boost::system::error_code(double));
+  MOCK_METHOD1(SetDriveMode, boost::system::error_code(uint8_t));
+  MOCK_METHOD1(GetCommandName, std::string(const int));
+
+  MOCK_METHOD1(ReadAlarm, boost::system::error_code(double&));
+  MOCK_METHOD1(ReadSafetyAlarm, boost::system::error_code(double&));
+
+  MOCK_METHOD3(WriteControlTableItem, boost::system::error_code(const std::string&, double, bool));
+  MOCK_METHOD2(ReadControlTableItem, boost::system::error_code(const std::string&, double&));
+  MOCK_METHOD1(ResetZeroPosition, boost::system::error_code(double));
+};
+
+// Mock of joints
 class ActiveJointMock : public ActiveJoint {
  public:
   ActiveJointMock(const JointCommunication::Ptr& _comm, const JointParameters& _params)
@@ -202,6 +237,7 @@ class ActiveJointMock : public ActiveJoint {
   MOCK_METHOD0(stop, void());
   MOCK_METHOD0(read, void());
   MOCK_METHOD0(write, void());
+  MOCK_METHOD0(ResetEncoderPosition, bool());
 };
 
 class GripperActiveJointMock : public GripperActiveJoint {
@@ -219,6 +255,22 @@ class GripperActiveJointMock : public GripperActiveJoint {
   MOCK_METHOD0(stop, void());
   MOCK_METHOD0(read, void());
   MOCK_METHOD0(write, void());
+  MOCK_METHOD0(ResetEncoderPosition, bool());
+};
+
+class GripperObserverJointMock : public GripperObserverJoint {
+ public:
+  GripperObserverJointMock(const ObserverCommunication::Ptr& _comm, const JointParameters& _params)
+      : GripperObserverJoint(_comm, _params),
+        comm(_comm), params(_params) {}
+
+  ObserverCommunication::Ptr comm;
+  JointParameters params;
+
+  MOCK_METHOD0(start, void());
+  MOCK_METHOD0(stop, void());
+  MOCK_METHOD0(read, void());
+  MOCK_METHOD0(write, void());
 };
 
 // Template for testing HsrbHw
@@ -230,6 +282,7 @@ class HsrbHwTestTarget : public HsrbHwBase<Network, Protocol,
   std::shared_ptr<Network> network() const { return std::dynamic_pointer_cast<Network>(this->network_); }
   std::shared_ptr<Protocol> protocol() const { return std::dynamic_pointer_cast<Protocol>(this->protocol_); }
   std::vector<std::shared_ptr<ActiveJoint>> active_joints() const { return this->active_joints_; }
+  void set_emergency_stop(bool value) {this->emergency_stop_.store(value);}
 };
 
 
