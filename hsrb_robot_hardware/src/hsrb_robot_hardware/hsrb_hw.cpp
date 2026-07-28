@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2024 TOYOTA MOTOR CORPORATION
+Copyright (c) 2026 TOYOTA MOTOR CORPORATION
 All rights reserved.
 Redistribution and use in source and binary forms, with or without
 modification, are permitted (subject to the limitations in the disclaimer
@@ -54,6 +54,14 @@ CallbackReturn HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Grip
     return CallbackReturn::ERROR;
   }
 
+  runstop_sub_ = nh_->create_subscription<std_msgs::msg::Bool>(
+      "/runstop_button",
+      rclcpp::QoS(1).best_effort(),
+      std::bind(
+        &HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Gripper>::runstopCallback,
+        this,
+        std::placeholders::_1));
+
   // Load parameters
   std::vector<JointParameters> joint_param_seq;
   for (const auto& joint_info : info_.joints) {
@@ -84,7 +92,7 @@ CallbackReturn HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Grip
     return CallbackReturn::ERROR;
   }
 
-  // Set path for control table
+  // Set control table path
   nh->declare_parameter<std::string>("control_table_path", table_path);
 
   // Initialize joints
@@ -93,6 +101,10 @@ CallbackReturn HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Grip
       auto comm = std::make_shared<GripperComm>(joint_param_seq[i].motor_id, protocol_, table);
       auto gripper_param = GripperJointParameters(info_.joints[i]);
       auto active_joint = std::make_shared<Gripper>(comm, joint_param_seq[i], gripper_param);
+      active_joints_.emplace_back(active_joint);
+    } else if (joint_param_seq[i].control_type == "Observer") {
+      auto comm = std::make_shared<ObserverCommunication>(joint_param_seq[i].motor_id, protocol_, table);
+      auto active_joint = std::make_shared<GripperObserverJoint>(comm, joint_param_seq[i]);
       active_joints_.emplace_back(active_joint);
     } else {
       auto comm = std::make_shared<JointComm>(joint_param_seq[i].motor_id, protocol_, table);
@@ -163,6 +175,9 @@ CallbackReturn HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Grip
 template<class Network, class Protocol, class JointComm, class GripperComm, class Joint, class Gripper>
 hardware_interface::return_type HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Gripper>::read(
     const rclcpp::Time& time, const rclcpp::Duration& period) {
+  if (emergency_stop_.load()) {
+    return hardware_interface::return_type::OK;
+  }
   for (auto joint : active_joints_) {
     joint->read();
   }
@@ -172,6 +187,9 @@ hardware_interface::return_type HsrbHwBase<Network, Protocol, JointComm, Gripper
 template<class Network, class Protocol, class JointComm, class GripperComm, class Joint, class Gripper>
 hardware_interface::return_type HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Gripper>::write(
     const rclcpp::Time& time, const rclcpp::Duration& period) {
+  if (emergency_stop_.load()) {
+    return hardware_interface::return_type::OK;
+  }
   for (auto joint : active_joints_) {
     joint->write();
     // If there is a request for encoder initialization, search for the requested axis
@@ -185,11 +203,12 @@ hardware_interface::return_type HsrbHwBase<Network, Protocol, JointComm, Gripper
       }
     }
   }
+  is_reset_requested_ = false;
   return hardware_interface::return_type::OK;
 }
 
 /// Synchronize joint angle encoder and actuator encoder
-/// Set that the service was called in the cue, and
+/// Set that the service was called in cue
 /// Return success_init_act_ with the result
 /// @param req Request
 /// @param res Response
@@ -215,6 +234,12 @@ void HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Gripper>::spin
     rclcpp::spin_some(node);
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
   }
+}
+
+template<class Network, class Protocol, class JointComm, class GripperComm, class Joint, class Gripper>
+void HsrbHwBase<Network, Protocol, JointComm, GripperComm, Joint, Gripper>::runstopCallback(
+    const std_msgs::msg::Bool::SharedPtr msg) {
+  emergency_stop_.store(msg->data);
 }
 
 }  // namespace hsrb_robot_hardware

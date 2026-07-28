@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2024 TOYOTA MOTOR CORPORATION
+Copyright (c) 2026 TOYOTA MOTOR CORPORATION
 All rights reserved.
 Redistribution and use in source and binary forms, with or without
 modification, are permitted (subject to the limitations in the disclaimer
@@ -40,7 +40,7 @@ DAMAGE.
 #include <tmc_exxx_servo_motor_protocol/load_control_table.hpp>
 
 namespace {
-const uint32_t kRetryCount = 3;   // Number of retries (communicates up to 4 times including the first attempt)
+const uint32_t kRetryCount = 3;   // Number of retries (communicates up to 4 times including the initial attempt)
 
 using Protocol = std::shared_ptr<tmc_exxx_servo_motor_protocol::IDynamixelishProtocol>;
 using TableItem = tmc_exxx_servo_motor_protocol::ControlTableItemDescriptor;
@@ -79,7 +79,7 @@ std::string HashToString(const std::vector<uint8_t>& hash) {
 /// Convert and write the value specified in double (MKS) to the location indicated by item
 /// @param[in] protocol Communication protocol
 /// @param[in] id nodeID
-/// @param[in] item Item of the control table
+/// @param[in] item Item in the control table
 /// @param[in] value Value to write
 /// @return Error code
 boost::system::error_code WriteControlTableItem(
@@ -100,7 +100,7 @@ boost::system::error_code WriteControlTableItem(
 /// Convert and read the value specified in double (MKS) from the location indicated by item
 /// @param[in] protocol Communication protocol
 /// @param[in] id nodeID
-/// @param[in] item Item of the control table
+/// @param[in] item Item in the control table
 /// @param[in] value_out Read value
 /// @return Error code
 boost::system::error_code ReadControlTableItem(
@@ -124,7 +124,7 @@ boost::system::error_code ReadControlTableItem(
 /// @param[in] protocol Communication protocol
 /// @param[in] id Node ID to write
 /// @param[in] items List of items in the control table
-/// @param[out] values_out Acquired values arranged in the order of items
+/// @param[out] values_out Retrieved values arranged in the order of items
 /// @return Error code
 boost::system::error_code ReadControlTableItemArray(
     const Protocol& protocol,
@@ -141,7 +141,7 @@ boost::system::error_code ReadControlTableItemArray(
   uint16_t block_initial_address = items[0]->initial_address();
   uint16_t block_final_address = items[0]->final_address();
 
-  // Get initial and final addresses
+  // Get the initial and final addresses
   for (size_t i = 0; i < items.size(); ++i) {
     block_initial_address =
         std::min(block_initial_address, items[i]->initial_address());
@@ -172,7 +172,7 @@ boost::system::error_code ReadControlTableItemArray(
 /// @param[in] protocol Communication protocol
 /// @param[in] id Node ID to write
 /// @param[in] items List of items in the control table
-/// @param[out] values_out Map of acquired items and values
+/// @param[out] values_out Map of items and values retrieved
 /// @return Error code
 boost::system::error_code ReadControlTableItemArray(
     const Protocol& protocol,
@@ -200,7 +200,7 @@ namespace hsrb_robot_hardware {
 
 /// Execute the specified number of times until successful
 /// @param[in] func Function to execute
-/// @param[in] retry Number of retries (executes only once if 0)
+/// @param[in] retry Number of retries (0 means execute only once)
 /// @return Error code
 boost::system::error_code TryWithRetry(
     std::function<boost::system::error_code()> func,
@@ -371,8 +371,22 @@ boost::system::error_code JointCommunication::WriteCommandVelocity(double value)
   return ::WriteControlTableItem(protocol_, act_id_, items_["ref_velocity_goal_outaxis"], value);
 }
 
+boost::system::error_code JointCommunication::WriteCommandCurrent(double value) {
+  return ::WriteControlTableItem(protocol_, act_id_, items_["ref_current_goal"], value);
+}
+
 boost::system::error_code JointCommunication::SetDriveMode(uint8_t drive_mode) {
   return protocol_->WriteUInt8(act_id_, items_["command_drive_mode"]->initial_address(), drive_mode);
+}
+
+boost::system::error_code JointCommunication::ResetZeroPosition(double value) {
+  // If already offset, further offset is required from that value
+  double present_value;
+  const auto error = ReadControlTableItem("const_joint_interp_coeff12", present_value);
+  if (error) {
+    return error;
+  }
+  return WriteControlTableItem("const_joint_interp_coeff12", present_value + value, true);
 }
 
 boost::system::error_code JointCommunication::WriteControlTableItem(
@@ -420,9 +434,9 @@ void JointCommunication::ValidateControlTableVersion() {
   }
 }
 
-// Get the ItemDescriptor necessary for communication
+// Get the ItemDescriptor required for communication
 void JointCommunication::InitItemDescriptors() {
-  // It might be better to make it a constant, what should I do?
+  // Should this be a constant or something? What should I do?
   items_.clear();
   InsertItemDescriptor("present_alarm_status");
   InsertItemDescriptor("present_warning");
@@ -437,8 +451,13 @@ void JointCommunication::InitItemDescriptors() {
 
   InsertItemDescriptor("ref_position_goal_outaxis");
   InsertItemDescriptor("ref_velocity_goal_outaxis");
+  InsertItemDescriptor("ref_current_goal");
 
   InsertItemDescriptor("present_motor_position");
+
+  // Variable for gripper zero-point reset
+  // TODO(ono) 正しい変数を用意する
+  InsertItemDescriptor("const_joint_interp_coeff12");
 
   TableItem::ConstPtr item = table_->ReferItemDescriptor("present_safety_alarm_status");
   if (item) {
@@ -461,11 +480,11 @@ void JointCommunication::InsertItemDescriptor(const std::string& name) {
   items_.insert(std::pair<std::string, TableItem::ConstPtr>(name, item));
 }
 
-// Initialize the array of items to read
+// Initialize the array of items to be read
 void JointCommunication::InitItemToRead() {
-  // Prepare the items of the control_table used for reading in Read() as an array
-  // Items placed here are block-read, so they should be in one block
-  // Otherwise, the communication load will be high
+  // Prepare the array of items in the control_table to be used for reading in Read()
+  // Items placed here will be read in blocks, so they should be grouped together
+  // Otherwise, the communication load will increase
   items_to_read_.clear();
   items_to_read_.push_back(items_["_present_temperature"]);
   items_to_read_.push_back(items_["_present_motor_outaxis_position"]);
@@ -514,7 +533,7 @@ boost::system::error_code GripperCommunication::WriteGraspingFlag(bool grasping_
   return protocol_->WriteUInt8(act_id_, items_["ref_hand_grasping_flag"]->initial_address(), grasping_flag);
 }
 
-// Get the ItemDescriptor necessary for communication
+// Get the ItemDescriptor required for communication
 void GripperCommunication::InitItemDescriptors() {
   InsertItemDescriptor("present_alarm_status");
   InsertItemDescriptor("present_warning");
@@ -553,11 +572,11 @@ void GripperCommunication::InitItemDescriptors() {
   }
 }
 
-// Initialize the array of items to read
+// Initialize the array of items to be read
 void GripperCommunication::InitItemToRead() {
-  // Prepare the items of the control_table used for reading in Read() as an array
-  // Items placed here are block-read, so they should be in one block
-  // Otherwise, the communication load will be high
+  // Prepare the array of items in the control_table to be used for reading in Read()
+  // Items placed here will be read in blocks, so they should be grouped together
+  // Otherwise, the communication load will increase
   items_to_read_.clear();
   items_to_read_.push_back(items_["_present_hand_motor_position"]);
   items_to_read_.push_back(items_["_present_hand_left_position"]);
@@ -574,4 +593,61 @@ void GripperCommunication::InitItemToRead() {
   items_to_read_.push_back(items_["_present_current"]);
   items_to_read_.push_back(items_["_present_drive_mode"]);
 }
+
+boost::system::error_code ObserverCommunication::Read(ObserverValues& read_values_out) {
+  std::map<TableItem::ConstPtr, double> values;
+  boost::system::error_code error = ReadControlTableItemArray(
+      protocol_, act_id_, items_to_read_, values);
+  if (!error || error.category() != boost::system::system_category()) {
+      read_values_out.temperature = values[items_["_present_temperature"]];
+      read_values_out.current = values[items_["_present_current"]];
+      read_values_out.drive_mode = values[items_["_present_drive_mode"]];
+      read_values_out.motor_outaxis_position = values[items_["_present_motor_outaxis_position"]];
+      read_values_out.motor_outaxis_velocity = values[items_["_present_motor_outaxis_velocity"]];
+      // ToDo(Kagi): Temporarily using the variable name below due to memory constraints
+      read_values_out.dob = values[items_["_present_hand_left_position"]];
+      read_values_out.rtob = values[items_["_present_hand_right_position"]];
+  }
+  return error;
+}
+
+// Get the ItemDescriptor required for communication
+void ObserverCommunication::InitItemDescriptors() {
+  items_.clear();
+  InsertItemDescriptor("present_alarm_status");
+  InsertItemDescriptor("present_warning");
+  InsertItemDescriptor("command_drive_mode");
+
+  InsertItemDescriptor("_present_temperature");
+  InsertItemDescriptor("_present_motor_outaxis_position");
+  InsertItemDescriptor("_present_motor_outaxis_velocity");
+  InsertItemDescriptor("_present_current");
+  InsertItemDescriptor("_present_drive_mode");
+
+  InsertItemDescriptor("ref_position_goal_outaxis");
+  InsertItemDescriptor("ref_velocity_goal_outaxis");
+  InsertItemDescriptor("ref_current_goal");
+
+  InsertItemDescriptor("_present_hand_left_position");
+  InsertItemDescriptor("_present_hand_right_position");
+
+  InsertItemDescriptor("present_safety_alarm_status");
+  has_safety_alarm_ = true;
+}
+
+// Initialize the array of items to be read
+void ObserverCommunication::InitItemToRead() {
+  // Prepare the array of items in the control_table to be used for reading in Read()
+  // Items placed here will be read in blocks, so they should be grouped together
+  // Otherwise, the communication load will increase
+  items_to_read_.clear();
+  items_to_read_.push_back(items_["_present_temperature"]);
+  items_to_read_.push_back(items_["_present_motor_outaxis_position"]);
+  items_to_read_.push_back(items_["_present_motor_outaxis_velocity"]);
+  items_to_read_.push_back(items_["_present_current"]);
+  items_to_read_.push_back(items_["_present_drive_mode"]);
+  items_to_read_.push_back(items_["_present_hand_left_position"]);
+  items_to_read_.push_back(items_["_present_hand_right_position"]);
+}
+
 }  // namespace hsrb_robot_hardware

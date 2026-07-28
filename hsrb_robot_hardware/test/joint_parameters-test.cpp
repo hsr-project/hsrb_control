@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2024 TOYOTA MOTOR CORPORATION
+Copyright (c) 2026 TOYOTA MOTOR CORPORATION
 All rights reserved.
 Redistribution and use in source and binary forms, with or without
 modification, are permitted (subject to the limitations in the disclaimer
@@ -49,7 +49,7 @@ hardware_interface::ComponentInfo CreateTestInfo() {
 
 namespace hsrb_robot_hardware {
 
-// Normal case of initialization
+// Normal case for initialization
 TEST(JointParametersTest, InitializeNormal) {
   auto info = CreateTestInfo();
 
@@ -91,7 +91,7 @@ TEST(JointParametersTest, InitializeFailure) {
   }
 }
 
-// The position_min/max of joints that are not position-controlled have very large values
+// position_min/max of non-position-controlled joints contain very large values
 TEST(JointParametersTest, VelocityControlJoint) {
   auto info = CreateTestInfo();
   info.command_interfaces[0].name = "velocity";

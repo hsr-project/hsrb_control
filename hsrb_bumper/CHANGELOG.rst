@@ -2,6 +2,15 @@
 Changelog for package hsrb_bumper
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.0.0 (2026-06-29)
+-------------------
+* Migration to ROS2 jazzy
+* Contributors: Katsushi Fukuoka, Shigeo Tsuduki, Tomohiro Ono, masahiro_kagi, Ryu Nishimori, Keisuke Takeshita, Hiroaki Yaguchi
+
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Changelog for package hsrb_bumper
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 2.2.0 (2025-12-04)
 -------------------
 * Revert "Add LimitJointVelocityCommand"

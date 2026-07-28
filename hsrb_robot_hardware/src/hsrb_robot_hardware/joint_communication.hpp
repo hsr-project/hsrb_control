@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2024 TOYOTA MOTOR CORPORATION
+Copyright (c) 2026 TOYOTA MOTOR CORPORATION
 All rights reserved.
 Redistribution and use in source and binary forms, with or without
 modification, are permitted (subject to the limitations in the disclaimer
@@ -71,7 +71,7 @@ class JointCommunication {
   virtual bool ReadHash(std::vector<uint8_t>& control_table_hash_out, std::vector<uint8_t>& firmware_hash_out);
   virtual bool ReadHash(std::string& control_table_hash_out, std::string& firmware_hash_out);
 
-  // Functions with retries for initialization, do not use for periodic communication
+  // Functions with retries for initialization, not used for periodic communication
   virtual void ResetAlarm();
   virtual void ResetDriveMode(uint8_t drive_mode);
   virtual void ResetVelocityLimit(double limit);
@@ -92,16 +92,18 @@ class JointCommunication {
 
   virtual boost::system::error_code WriteCommandPosition(double value);
   virtual boost::system::error_code WriteCommandVelocity(double value);
+  virtual boost::system::error_code WriteCommandCurrent(double value);
 
   virtual boost::system::error_code ReadAlarm(double& alarm_out);
   virtual boost::system::error_code ReadSafetyAlarm(double& alarm_out);
 
-  // For communication other than periodic
+  // For non-periodic communication
   virtual boost::system::error_code SetDriveMode(uint8_t drive_mode);
   virtual boost::system::error_code WriteControlTableItem(const std::string& name, double value, bool do_sync);
   virtual boost::system::error_code ReadControlTableItem(const std::string& name, double& value);
   virtual boost::system::error_code ResetOutputEncoder();
   virtual std::string GetCommandName(const int index);
+  virtual boost::system:: error_code ResetZeroPosition(double value);
 
  protected:
   uint8_t act_id_;
@@ -163,6 +165,38 @@ class GripperCommunication : public JointCommunication {
  protected:
   void InitItemDescriptors() override;
   void InitItemToRead() override;
+};
+
+class ObserverCommunication : public JointCommunication {
+ public:
+    using Ptr = std::shared_ptr<ObserverCommunication>;
+
+    ObserverCommunication() = default;
+    ObserverCommunication(uint8_t act_id,
+                          const std::shared_ptr<tmc_exxx_servo_motor_protocol::IDynamixelishProtocol>& protocol,
+                          const std::shared_ptr<tmc_exxx_servo_motor_protocol::ControlTable>& table)
+        : JointCommunication(act_id, protocol, table) {
+      InitItemDescriptors();
+      InitItemToRead();
+    }
+    ~ObserverCommunication() override {};
+
+    struct ObserverValues {
+      double temperature;
+      double current;
+      double drive_mode;
+
+      double motor_outaxis_position;
+      double motor_outaxis_velocity;
+
+      double dob;
+      double rtob;
+    };
+    boost::system::error_code Read(ObserverValues& read_values_out);
+
+ protected:
+    void InitItemDescriptors() override;
+    void InitItemToRead() override;
 };
 
 }  // namespace hsrb_robot_hardware

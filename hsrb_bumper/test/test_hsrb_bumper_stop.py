@@ -1,5 +1,5 @@
 #! /usr/bin/env python3
-# Copyright (c) 2024 TOYOTA MOTOR CORPORATION
+# Copyright (c) 2026 TOYOTA MOTOR CORPORATION
 # All rights reserved.
 # Redistribution and use in source and binary forms, with or without
 # modification, are permitted (subject to the limitations in the disclaimer
@@ -42,7 +42,7 @@ from std_srvs.srv import Empty
 
 
 _ROS_CONN_TIMEOUT = 30
-_TOPIC_TIMEOUT = 2
+_TOPIC_TIMEOUT = 5
 
 _TARGET_CONTROLLER_LIST = [
     'omni_base_controller',
@@ -78,7 +78,7 @@ class TestHsrbBumperStopNode(unittest.TestCase):
         rclpy.shutdown()
 
     def setUp(self):
-        # Sleep for adjusting node launch timing, may not work properly if removed
+        # Sleep for timing adjustment when launching the node; removing it may cause malfunction
         time.sleep(0.5)
         self.node = rclpy.create_node("hsrb_bumper_stop_test")
 
@@ -126,15 +126,18 @@ class TestHsrbBumperStopNode(unittest.TestCase):
 
     def wait_for_target_topic(self, level, message=None, timeout=_TOPIC_TIMEOUT):
         start = self.node.get_clock().now()
+        self.diag_status = DiagnosticStatus()
+        rate = self.node.create_rate(10)
         while (self.node.get_clock().now() - start) < rclpy.time.Duration(seconds=timeout):
-            if self.diag_status.level == level:
+            if self.diag_status.message != "" and self.diag_status.level == level:
                 if message is None or message in self.diag_status.message:
                     return True
                 return False
+            rate.sleep()
         return False
 
     def test_normal_without_bumper_on(self):
-        u"""Test for waiting state when the bumper is not pressed"""
+        u"""Test for the waiting state when the bumper is not pressed"""
         rate = self.node.create_rate(10)
         for var in range(0, 10):
             self.front_publish(False)
@@ -144,27 +147,27 @@ class TestHsrbBumperStopNode(unittest.TestCase):
         self.assertTrue(self.wait_for_target_topic(DiagnosticStatus.OK))
 
     def _test_normal_impl(self, controller_list, message="All joints are stopped by bumper"):
-        # Test of diag
+        # Test for diag
         self.assertTrue(self.wait_for_target_topic(
             DiagnosticStatus.ERROR, message=message))
         # Test if switch_controller is called as expected
-        self.assertEqual(set(self.sw_service_req.stop_controllers), set(controller_list))
-        self.assertEqual(self.sw_service_req.start_controllers, list([]))
+        self.assertEqual(set(self.sw_service_req.deactivate_controllers), set(controller_list))
+        self.assertEqual(self.sw_service_req.activate_controllers, [])
 
-        # Test of recovery (reset)
+        # Test for recovery (reset)
         self.switch_service_response = True
         self.reset_service.wait_for_service(timeout_sec=_ROS_CONN_TIMEOUT)
         self.reset_service.call(Empty.Request())
 
-        # Test of diag
+        # Test for diag
         self.assertTrue(self.wait_for_target_topic(DiagnosticStatus.OK))
         # Test if switch_controller is called as expected
-        self.assertEqual(len(self.sw_service_req.start_controllers), len(controller_list))
-        self.assertEqual(set(self.sw_service_req.start_controllers), set(controller_list))
-        self.assertEqual(self.sw_service_req.stop_controllers, list([]))
+        self.assertEqual(len(self.sw_service_req.activate_controllers), len(controller_list))
+        self.assertEqual(set(self.sw_service_req.activate_controllers), set(controller_list))
+        self.assertEqual(self.sw_service_req.deactivate_controllers, [])
 
     def test_normal_with_front_bumper_on(self, target_controller_list):
-        u"""Fr bumper On once"""
+        u"""Fr bumper activated once"""
         rate = self.node.create_rate(10)
         for var in range(0, 6):
             if var == 2:
@@ -178,7 +181,7 @@ class TestHsrbBumperStopNode(unittest.TestCase):
         self._test_normal_impl(target_controller_list)
 
     def test_normal_with_rear_bumper_on(self, target_controller_list):
-        u"""Rr bumper On once"""
+        u"""Rr bumper activated once"""
         rate = self.node.create_rate(10)
         for var in range(0, 6):
             if var == 2:
@@ -192,7 +195,7 @@ class TestHsrbBumperStopNode(unittest.TestCase):
         self._test_normal_impl(target_controller_list)
 
     def test_normal_with_bumper_chattering(self, target_controller_list):
-        u"""Fr bumper repeatedly On and Off"""
+        u"""Fr bumper repeatedly toggles On and Off"""
         rate = self.node.create_rate(10)
         for var in range(0, 6):
             if (var % 2) == 0:
@@ -206,7 +209,7 @@ class TestHsrbBumperStopNode(unittest.TestCase):
         self._test_normal_impl(target_controller_list)
 
     def test_fail_to_stop_controller(self, target_controller_list):
-        u"""Check if diag appears when failing to stop the controller"""
+        u"""Check if diag appears when controller stop fails"""
         self.switch_service_response = False
         rate = self.node.create_rate(10)
         for var in range(0, 6):

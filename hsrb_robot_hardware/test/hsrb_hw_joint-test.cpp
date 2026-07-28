@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2024 TOYOTA MOTOR CORPORATION
+Copyright (c) 2026 TOYOTA MOTOR CORPORATION
 All rights reserved.
 Redistribution and use in source and binary forms, with or without
 modification, are permitted (subject to the limitations in the disclaimer
@@ -25,9 +25,11 @@ LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
 OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGE.
 */
-/// @brief Test of the joint control class
+/// @brief Test class for joint control
 
 #include "../src/hsrb_robot_hardware/hsrb_hw_joint.hpp"
+
+#include <cmath>
 
 #include <tmc_exxx_servo_motor_protocol/exxx_error_category.hpp>
 
@@ -45,7 +47,9 @@ template<typename TYPE>
 double ExtractValue(const std::vector<TYPE>& handles, const std::string& name) {
   for (const auto& handle : handles) {
     if (handle.get_interface_name() == name) {
-      return handle.get_value();
+      double temp_value = 0.0;
+      static_cast<void>(handle.get_value(temp_value));
+      return temp_value;
     }
   }
   return 0.0;
@@ -55,7 +59,9 @@ template<typename TYPE>
 double ExtractValue(const std::vector<TYPE>& handles, const std::string& joint_name, const std::string& if_name) {
   for (const auto& handle : handles) {
     if (handle.get_prefix_name() == joint_name && handle.get_interface_name() == if_name) {
-      return handle.get_value();
+      double temp_value = 0.0;
+      static_cast<void>(handle.get_value(temp_value));
+      return temp_value;
     }
   }
   return 0.0;
@@ -66,7 +72,7 @@ void SetCommandValue(const std::string& name, double value,
                      std::vector<hardware_interface::CommandInterface>& handles) {
   for (auto& handle : handles) {
     if (handle.get_interface_name() == name) {
-      handle.set_value(value);
+      static_cast<void>(handle.set_value(value));
       return;
     }
   }
@@ -131,7 +137,7 @@ TEST_F(ActiveJointTest, StartWheel) {
 
 // Check start for each drive_mode
 TEST_F(ActiveJointTest, StartWithDriveMode) {
-  // Usage range 3: speed_4: position_5: speed + position (MR)_6: speed (AVAGO)_7: speed + position (AVAGO)_8: position (avago)
+  // Usage range 3: speed_4: position_5: speed + position (MR)_6: speed (AVAGO)_7: speed + position (AVAGO)_8: position (AVAGO)
   std::vector<std::tuple<uint8_t, JointAxis, uint32_t>> test_cases = {
       {3, kMotorAxis, 0}, {4, kMotorAxis, 1}, {5, kMotorAxis, 1},
       {6, kMotorAxis, 0}, {7, kOutputAxis, 1}, {8, kOutputAxis, 1}};
@@ -187,7 +193,7 @@ TEST_F(ActiveJointTest, ReadNormal) {
   }
 }
 
-// Values are not updated when reading fails
+// Values are not updated when read fails
 TEST_F(ActiveJointTest, ReadError) {
   JointCommunication::ReadValues values;
   values.motor_outaxis_position = 1.0;
@@ -233,7 +239,7 @@ TEST_F(ActiveJointTest, WarningOccured) {
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "warning_status"), 0x1110);
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "connection_error_rate"), 0.0);
 
-  // Specification where reset is done with write, and values are assigned to the interface with read
+  // Specification: reset with write, assign values to interface with read
   joint_->write();
   joint_->read();
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "warning_status"), 0x0110);
@@ -256,7 +262,7 @@ TEST_F(ActiveJointTest, AlarmOccured) {
                                        ::testing::Return(error_code)));
 
   joint_->read();
-  // Specification to ignore warns that indicate an alarm
+  // Specification: filter out warn indicating an alarm exists
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "warning_status"), 0.0);
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "error_status"), 0x0011);
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "safety_alarm_status"), 0x00001100);
@@ -280,7 +286,7 @@ TEST_F(ActiveJointTest, AlarmOccured) {
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "safety_alarm_status"), 0x00011000);
 }
 
-// Writing position command with write
+// Write position command with write
 TEST_F(ActiveJointTest, WritePosition) {
   auto command_handles = joint_->export_command_interfaces();
   SetCommandValue(hardware_interface::HW_IF_POSITION, 1.0, command_handles);
@@ -301,7 +307,7 @@ TEST_F(ActiveJointTest, WritePosition) {
   }
 }
 
-// Writing position command with write, rounded by min/max
+// Write position command with write, rounded by min/max
 TEST_F(ActiveJointTest, WritePositionOverLimit) {
   JointCommunication::ReadValues values;
   values.drive_mode = 4;
@@ -324,7 +330,7 @@ TEST_F(ActiveJointTest, WritePositionOverLimit) {
   joint_->write();
 }
 
-// Writing speed command with write
+// Write speed command with write
 TEST_F(ActiveJointTest, WriteVelocity) {
   std::vector<uint8_t> drive_modes = { 3, 6 };
   for (auto drive_mode : drive_modes) {
@@ -345,7 +351,27 @@ TEST_F(ActiveJointTest, WriteVelocity) {
   }
 }
 
-// Writing control mode with write
+// Write current command with write
+TEST_F(ActiveJointTest, WriteCurrent) {
+  std::vector<uint8_t> drive_modes = { 2 };
+  for (auto drive_mode : drive_modes) {
+    JointCommunication::ReadValues values;
+    values.drive_mode = drive_mode;
+
+    EXPECT_CALL(*comm_, Read(::testing::_))
+        .Times(1)
+        .WillRepeatedly(::testing::DoAll(::testing::SetArgReferee<0>(values), ::testing::Return(kSuccess)));
+    joint_->read();
+
+    auto command_handles = joint_->export_command_interfaces();
+    SetCommandValue("command_current", 1.0, command_handles);
+
+    EXPECT_CALL(*comm_, WriteCommandCurrent(1.0)).Times(1).WillRepeatedly(::testing::Return(kSuccess));
+    joint_->write();
+  }
+}
+
+// Write control mode with write
 TEST_F(ActiveJointTest, WriteDriveMode) {
   auto command_handles = joint_->export_command_interfaces();
   SetCommandValue("command_drive_mode", 5.0, command_handles);
@@ -356,7 +382,18 @@ TEST_F(ActiveJointTest, WriteDriveMode) {
   EXPECT_EQ(ExtractValue(command_handles, "command_drive_mode"), -1.0);
 }
 
-// Failure in writing position/speed command with write
+// Write zero-point reset command with write
+TEST_F(ActiveJointTest, WriteResetZeroPosition) {
+  auto command_handles = joint_->export_command_interfaces();
+  SetCommandValue("reset_zero_position", -0.1, command_handles);
+
+  EXPECT_CALL(*comm_, ResetZeroPosition(-0.1)).Times(1).WillRepeatedly(::testing::Return(kSuccess));
+
+  joint_->write();
+  EXPECT_TRUE(std::isnan(ExtractValue(command_handles, "reset_zero_position")));
+}
+
+// Write position/speed command failure with write
 TEST_F(ActiveJointTest, WriteCommandError) {
   EXPECT_CALL(*comm_, WriteCommandPosition(::testing::_)).WillRepeatedly(::testing::Return(kTimeOut));
   EXPECT_CALL(*comm_, WriteCommandVelocity(::testing::_)).WillRepeatedly(::testing::Return(kTimeOut));
@@ -379,7 +416,7 @@ TEST_F(ActiveJointTest, WriteCommandError) {
   }
 }
 
-// Failure in writing control mode with write
+// Write control mode failure with write
 TEST_F(ActiveJointTest, WriteDriveModeError) {
   auto command_handles = joint_->export_command_interfaces();
   SetCommandValue("command_drive_mode", 5.0, command_handles);
@@ -390,7 +427,7 @@ TEST_F(ActiveJointTest, WriteDriveModeError) {
   EXPECT_GT(ExtractValue(joint_->export_state_interfaces(), "connection_error_rate"), 0.0);
 }
 
-// Resetting speed command with read
+// Reset speed command with read
 TEST_F(ActiveJointTest, ResetCommandVelocity) {
   auto command_handles = joint_->export_command_interfaces();
   SetCommandValue(hardware_interface::HW_IF_VELOCITY, 1.0, command_handles);
@@ -435,7 +472,7 @@ TEST_F(ActiveJointTest, ReadParameter) {
   joint_->read();
 }
 
-// Normal stop, command values are reset to current values with stop
+// Normal case for stop, reset command value to current value with stop
 TEST_F(ActiveJointTest, StopNormal) {
   joint_->start();
 
@@ -549,7 +586,7 @@ TEST_F(GripperActiveJointTest, ReadNormal) {
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "right_joint", hardware_interface::HW_IF_EFFORT), 9.0);
 }
 
-// Values are not updated when reading fails
+// Values are not updated when read fails
 TEST_F(GripperActiveJointTest, ReadError) {
   GripperCommunication::GripperValues values;
   values.current = 10.0;
@@ -600,7 +637,7 @@ TEST_F(GripperActiveJointTest, AlarmOccured) {
                                        ::testing::Return(error_code)));
 
   joint_->read();
-  // Specification to ignore warns that indicate an alarm
+  // Specification: filter out warn indicating an alarm exists
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "warning_status"), 0.0);
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "error_status"), 0x0011);
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "safety_alarm_status"), 0x00001100);
@@ -624,7 +661,7 @@ TEST_F(GripperActiveJointTest, AlarmOccured) {
   EXPECT_EQ(ExtractValue(joint_->export_state_interfaces(), "safety_alarm_status"), 0x00011000);
 }
 
-// Writing position command with write
+// Write position command with write
 TEST_F(GripperActiveJointTest, WritePosition) {
   SetDriveMode(21);
 
@@ -638,7 +675,7 @@ TEST_F(GripperActiveJointTest, WritePosition) {
   joint_->write();
 }
 
-// Writing force command with write
+// Write force command with write
 TEST_F(GripperActiveJointTest, WriteForce) {
   SetDriveMode(22);
 
@@ -652,7 +689,7 @@ TEST_F(GripperActiveJointTest, WriteForce) {
   joint_->write();
 }
 
-// Writing grip command with write
+// Write grip command with write
 TEST_F(GripperActiveJointTest, WriteGrasp) {
   auto command_handles = joint_->export_command_interfaces();
   SetCommandValue("effort", 2.0, command_handles);
@@ -694,7 +731,7 @@ TEST_F(GripperActiveJointTest, WriteGrasp) {
   joint_->write();
 }
 
-// Writing control mode with write
+// Write control mode with write
 TEST_F(GripperActiveJointTest, WriteDriveMode) {
   auto command_handles = joint_->export_command_interfaces();
   SetCommandValue("command_drive_mode", 23.0, command_handles);
@@ -705,7 +742,7 @@ TEST_F(GripperActiveJointTest, WriteDriveMode) {
   EXPECT_EQ(ExtractValue(command_handles, "command_drive_mode"), -1.0);
 }
 
-// Failure in writing command with write
+// Write command failure with write
 TEST_F(GripperActiveJointTest, WriteCommandError) {
   EXPECT_CALL(*comm_, WriteCommandPosition(::testing::_)).WillRepeatedly(::testing::Return(kTimeOut));
   EXPECT_CALL(*comm_, WriteCommandForce(::testing::_)).WillRepeatedly(::testing::Return(kTimeOut));
@@ -724,7 +761,7 @@ TEST_F(GripperActiveJointTest, WriteCommandError) {
   }
 }
 
-// Failure in writing control mode with write
+// Write control mode failure with write
 TEST_F(GripperActiveJointTest, WriteDriveModeError) {
   auto command_handles = joint_->export_command_interfaces();
   SetCommandValue("command_drive_mode", 23.0, command_handles);
@@ -763,6 +800,70 @@ TEST_F(GripperActiveJointTest, ReadParameter) {
   joint_->read();
 }
 
+// Test for GripperObserverJoint
+class GripperObserverJointTest : public ::testing::Test {
+ protected:
+  void SetUp() override;
+
+  bool IsInterfacePresent(const std::vector<hardware_interface::StateInterface>& interfaces,
+                          const std::string& interface_name);
+
+  JointParameters params_;
+  std::shared_ptr<ObserverCommunicationMock> comm_;
+
+  std::shared_ptr<GripperObserverJoint> joint_;
+};
+
+void GripperObserverJointTest::SetUp() {
+  params_ = JointParameters();
+  params_.joint_name = "test_joint";
+  params_.reduction = 2.0;
+  params_.position_offset = 0.3;
+  params_.default_drive_mode = 21.0;
+  params_.velocity_limit = 0.2;
+  params_.motor_to_joint_gear_ratio = 4.0;
+  params_.torque_constant = 5.0;
+  params_.motor_id = 6;
+
+  comm_ = std::make_shared<ObserverCommunicationMock>();
+  joint_ = std::make_shared<GripperObserverJoint>(comm_, params_);
+}
+
+bool GripperObserverJointTest::IsInterfacePresent(
+    const std::vector<hardware_interface::StateInterface>& interfaces,
+    const std::string& interface_name) {
+  for (const auto& iface : interfaces) {
+    if (iface.get_interface_name() == interface_name) {
+      return true;
+    }
+  }
+  return false;
+}
+
+TEST_F(GripperObserverJointTest, StartNormal) {
+  // GripperObserverJoint's start calls ActiveJoint::start(),
+  // Then initializes present_dob_ and present_rtob
+  joint_->start();
+
+  // Initialization check
+  EXPECT_DOUBLE_EQ(ExtractValue(joint_->export_state_interfaces(), "present_dob"), 0.0);
+  EXPECT_DOUBLE_EQ(ExtractValue(joint_->export_state_interfaces(), "present_rtob"), 0.0);
+}
+
+// Check if GripperObserverJoint correctly exports the interface
+TEST_F(GripperObserverJointTest, ExportInterfaces) {
+  auto state_interfaces = joint_->export_state_interfaces();
+  auto command_interfaces = joint_->export_command_interfaces();
+
+  // Basic interface of ActiveJoint + present_dob, present_rtob
+  EXPECT_TRUE(IsInterfacePresent(state_interfaces, hardware_interface::HW_IF_POSITION));
+  EXPECT_TRUE(IsInterfacePresent(state_interfaces, hardware_interface::HW_IF_VELOCITY));
+  EXPECT_TRUE(IsInterfacePresent(state_interfaces, hardware_interface::HW_IF_EFFORT));
+  EXPECT_TRUE(IsInterfacePresent(state_interfaces, "present_dob"));
+  EXPECT_TRUE(IsInterfacePresent(state_interfaces, "present_rtob"));
+  EXPECT_GT(command_interfaces.size(), 0);
+}
+
 
 // Check increase/decrease of ConnectionError
 TEST(ConnectionErrorTest, ConnectionErrorRate) {
@@ -771,27 +872,34 @@ TEST(ConnectionErrorTest, ConnectionErrorRate) {
   ASSERT_EQ(interfaces.size(), 1);
 
   const auto interface = std::move(interfaces[0]);
-  EXPECT_DOUBLE_EQ(interface.get_value(), 0.0);
+  double temp_value = 0.0;
+  ASSERT_TRUE(interface.get_value(temp_value));
+  EXPECT_DOUBLE_EQ(temp_value, 0.0);
 
   connection_error->Update(kTimeOut);
-  const auto epsilon = interface.get_value();
+  double epsilon = 0.0;
+  ASSERT_TRUE(interface.get_value(epsilon));
   EXPECT_GT(epsilon, 0.0);
 
   connection_error->Update(kTimeOut);
-  EXPECT_DOUBLE_EQ(interface.get_value(), 2.0 * epsilon);
+  ASSERT_TRUE(interface.get_value(temp_value));
+  EXPECT_DOUBLE_EQ(temp_value, 2.0 * epsilon);
 
   for (int i = 0; i < 1.0 / epsilon; ++i) {
     connection_error->Update(kTimeOut);
   }
-  EXPECT_DOUBLE_EQ(interface.get_value(), 1.0);
+  ASSERT_TRUE(interface.get_value(temp_value));
+  EXPECT_DOUBLE_EQ(temp_value, 1.0);
 
   connection_error->Update(kSuccess);
-  EXPECT_DOUBLE_EQ(interface.get_value(), 1.0 - epsilon);
+  ASSERT_TRUE(interface.get_value(temp_value));
+  EXPECT_DOUBLE_EQ(temp_value, 1.0 - epsilon);
 
   for (int i = 0; i < 1.0 / epsilon; ++i) {
     connection_error->Update(kSuccess);
   }
-  EXPECT_DOUBLE_EQ(interface.get_value(), 0.0);
+  ASSERT_TRUE(interface.get_value(temp_value));
+  EXPECT_DOUBLE_EQ(temp_value, 0.0);
 }
 
 }  // namespace hsrb_robot_hardware

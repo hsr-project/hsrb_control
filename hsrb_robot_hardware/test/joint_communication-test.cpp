@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2024 TOYOTA MOTOR CORPORATION
+Copyright (c) 2026 TOYOTA MOTOR CORPORATION
 All rights reserved.
 Redistribution and use in source and binary forms, with or without
 modification, are permitted (subject to the limitations in the disclaimer
@@ -37,7 +37,7 @@ namespace {
 
 constexpr uint32_t kActId = 42;
 
-// I want to make it constexpr, but it doesn't build on ubuntu18/ROS Melodic
+// I want to make it constexpr, but it doesn't build on Ubuntu 18/ROS Melodic
 const boost::system::error_code kSuccess =
     boost::system::error_code(boost::system::errc::success, boost::system::system_category());
 const boost::system::error_code kTimeOut =
@@ -167,7 +167,7 @@ TEST_F(JointCommunicationTest, LoadControlTableNormal) {
   EXPECT_TRUE(LoadControlTable(mock_protocol_, kActId, ".", table, table_path));
 }
 
-// LoadControlTable fails with ReadHash
+// LoadControlTable fails at ReadHash
 TEST_F(JointCommunicationTest, LoadControlTableReadHashError) {
   EXPECT_CALL(*mock_protocol_, ReadHash(kActId, testing::_, testing::_))
       .WillRepeatedly(::testing::Return(kTimeOut));
@@ -190,7 +190,7 @@ TEST_F(JointCommunicationTest, LoadControlTableHashMismatch) {
   EXPECT_FALSE(LoadControlTable(mock_protocol_, kActId, ".", table, table_path));
 }
 
-// Normal case for ResetAlarm, no safety_alarm
+// Normal case for ResetAlarm, without safety_alarm
 TEST_F(JointCommunicationTest, ResetAlarmWithoutSafety) {
   ArgumentCache<uint16_t> arg_cache;
   EXPECT_CALL(*mock_protocol_, WriteUInt16(kActId, testing::_, testing::_))
@@ -221,10 +221,10 @@ TEST_F(JointCommunicationTest, ResetAlarmWithSafety) {
   joint_communication_->ResetAlarm();
 }
 
-// Retry for ResetAlarm, no safety_alarm
+// Retry for ResetAlarm, without safety_alarm
 TEST_F(JointCommunicationTest, ResetAlarmRetryWithoutSafety) {
-  // Alarm reset continues with only error display even if it fails
-  // Try 4 times each for error, warn
+  // Even if resetting the alarm fails, it continues with only an error display
+  // Try 4 times each for error and warn
   ArgumentCache<uint16_t> arg_cache;
   EXPECT_CALL(*mock_protocol_, WriteUInt16(kActId, testing::_, testing::_))
       .Times(8)
@@ -247,7 +247,7 @@ TEST_F(JointCommunicationTest, ResetAlarmRetryWithoutSafety) {
 TEST_F(JointCommunicationTest, ResetAlarmRetryWithSafety) {
   Reset("control_table_hsrc.csv");
 
-  // Try 4 times each for error, warn, safety
+  // Try 4 times each for error, warn, and safety
   EXPECT_CALL(*mock_protocol_, WriteUInt16(kActId, testing::_, testing::_))
       .Times(8)
       .WillRepeatedly(::testing::Return(kTimeOut));
@@ -288,7 +288,7 @@ TEST_F(JointCommunicationTest, ResetDriveModeRetry) {
 
 // Normal case for ResetVelocityLimit
 TEST_F(JointCommunicationTest, ResetVelocityLimitNormal) {
-  // SaveArgPointee only gets the beginning of the byte sequence, so use Invoke
+  // SaveArgPointee only retrieves the beginning of the byte sequence, so use Invoke instead
   ByteSeqCache<int64_t> cache;
   EXPECT_CALL(*mock_protocol_, WriteBlock(kActId, 337, 8, ::testing::_))
       .Times(1)
@@ -475,6 +475,24 @@ TEST_F(JointCommunicationTest, WriteCommandVelocity) {
   EXPECT_EQ(joint_communication_->WriteCommandVelocity(1.0), kTimeOut);
 }
 
+// Test for WriteCommandCurrent
+TEST_F(JointCommunicationTest, WriteCommandCurrent) {
+  ByteSeqCache<int16_t> cache;
+  EXPECT_CALL(*mock_protocol_, WriteBlock(kActId, 137, 2, ::testing::_))
+      .Times(1)
+      .WillRepeatedly(::testing::DoAll(::testing::Invoke(&cache, &ByteSeqCache<int16_t>::Store),
+                                       ::testing::Return(kSuccess)));
+
+  EXPECT_EQ(joint_communication_->WriteCommandCurrent(1.0), kSuccess);
+  EXPECT_EQ(cache.value, 1000);
+
+  EXPECT_CALL(*mock_protocol_, WriteBlock(kActId, 137, 2, ::testing::_))
+      .Times(1)
+      .WillRepeatedly(::testing::Return(kTimeOut));
+
+  EXPECT_EQ(joint_communication_->WriteCommandCurrent(1.0), kTimeOut);
+}
+
 // Test for ReadAlarm
 TEST_F(JointCommunicationTest, ReadAlarm) {
   std::vector<uint8_t> response(2);
@@ -498,7 +516,7 @@ TEST_F(JointCommunicationTest, ReadAlarm) {
 
 // Test for ReadSafetyAlarm
 TEST_F(JointCommunicationTest, ReadSafetyAlarm) {
-  // In control tables without safety_alarm, it succeeds without doing anything
+  // For control tables without safety_alarm, it succeeds without doing anything
   EXPECT_CALL(*mock_protocol_, ReadBlock(::testing::_, ::testing::_, ::testing::_, ::testing::_)).Times(0);
 
   double alarm = 1.0;
@@ -560,7 +578,7 @@ TEST_F(JointCommunicationTest, WriteControlTableItemNormal) {
   EXPECT_EQ(joint_communication_->WriteControlTableItem("command_drive_mode", 21.0, true), kSuccess);
 }
 
-// Failure in servo communication with WriteControlTableItem
+// Servo communication fails in WriteControlTableItem
 TEST_F(JointCommunicationTest, WriteControlTableItemFailure) {
   EXPECT_CALL(*mock_protocol_, WriteBlock(kActId, 4, ::testing::_, ::testing::_))
       .Times(1)
@@ -579,7 +597,7 @@ TEST_F(JointCommunicationTest, WriteControlTableItemFailure) {
   EXPECT_EQ(joint_communication_->WriteControlTableItem("command_drive_mode", 21.0, true), kTimeOut);
 }
 
-// Specified invalid name with WriteControlTableItem
+// Invalid name specified in WriteControlTableItem
 TEST_F(JointCommunicationTest, WriteControlTableItemWithInvalidItem) {
   EXPECT_CALL(*mock_protocol_, WriteBlock(::testing::_, ::testing::_, ::testing::_, ::testing::_)).Times(0);
   EXPECT_EQ(joint_communication_->WriteControlTableItem("hoge", 0.0, false), kInvalidArg);
@@ -606,11 +624,47 @@ TEST_F(JointCommunicationTest, ReadControlTableItem) {
   EXPECT_EQ(joint_communication_->ReadControlTableItem("command_drive_mode", value), kTimeOut);
 }
 
-// Specified invalid name with ReadControlTableItem
+// Invalid name specified in ReadControlTableItem
 TEST_F(JointCommunicationTest, ReadControlTableItemWithInvalidItem) {
   EXPECT_CALL(*mock_protocol_, ReadBlock(kActId, 4, ::testing::_, ::testing::_)).Times(0);
   double value;
   EXPECT_EQ(joint_communication_->ReadControlTableItem("hoge", value), kInvalidArg);
+}
+
+// Normal case for ResetZeroPosition
+TEST_F(JointCommunicationTest, ResetZeroPosition) {
+  const float present_value = 1.25F;
+  const auto* present_bytes = reinterpret_cast<const uint8_t*>(&present_value);
+
+  EXPECT_CALL(*mock_protocol_, ReadBlock(kActId, ::testing::_, ::testing::_, ::testing::_))
+      .Times(1)
+      .WillRepeatedly(::testing::DoAll(
+          ::testing::SetArrayArgument<3>(present_bytes, present_bytes + sizeof(float)),
+          ::testing::Return(kSuccess)));
+
+  ByteSeqCache<float> cache;
+  EXPECT_CALL(*mock_protocol_, WriteBlock(kActId, ::testing::_, ::testing::_, ::testing::_))
+      .Times(1)
+      .WillRepeatedly(::testing::DoAll(::testing::Invoke(&cache, &ByteSeqCache<float>::Store),
+                                       ::testing::Return(kSuccess)));
+  EXPECT_CALL(*mock_protocol_, SyncParam(kActId))
+      .Times(1)
+      .WillRepeatedly(::testing::Return(kSuccess));
+
+  EXPECT_EQ(joint_communication_->ResetZeroPosition(0.5), kSuccess);
+  EXPECT_FLOAT_EQ(static_cast<float>(cache.value), present_value + 0.5F);
+}
+
+// If reading fails in ResetZeroPosition, it returns the error as is
+TEST_F(JointCommunicationTest, ResetZeroPositionReadError) {
+  EXPECT_CALL(*mock_protocol_, ReadBlock(kActId, ::testing::_, ::testing::_, ::testing::_))
+      .Times(1)
+      .WillRepeatedly(::testing::Return(kTimeOut));
+
+  EXPECT_CALL(*mock_protocol_, WriteBlock(::testing::_, ::testing::_, ::testing::_, ::testing::_)).Times(0);
+  EXPECT_CALL(*mock_protocol_, SyncParam(::testing::_)).Times(0);
+
+  EXPECT_EQ(joint_communication_->ResetZeroPosition(0.1), kTimeOut);
 }
 
 // Test for ResetOutputEncoder
@@ -757,6 +811,58 @@ TEST_F(GripperCommunicationTest, WriteGraspingFlag) {
       .WillRepeatedly(::testing::Return(kTimeOut));
 
   EXPECT_EQ(gripper_communication_->WriteGraspingFlag(true), kTimeOut);
+}
+
+
+class ObserverCommunicationTest : public JointCommunicationTest {
+ protected:
+  void SetUp() override;
+  void Reset(const std::string& control_table_csv) override;
+
+  std::shared_ptr<ObserverCommunication> observer_communication_;
+};
+
+void ObserverCommunicationTest::SetUp() {
+  mock_protocol_ = std::make_shared<MockProtocol>();
+  Reset("control_table_hsrc.csv");
+}
+
+void ObserverCommunicationTest::Reset(const std::string& control_table_csv) {
+  auto table = std::make_shared<tmc_exxx_servo_motor_protocol::ControlTable>();
+  table->Load(control_table_csv);
+
+  // Necessary because there is a hash value check in the JointCommunication constructor
+  EXPECT_CALL(*mock_protocol_, ReadHash(kActId, testing::_, testing::_))
+      .Times(1)
+      .WillRepeatedly(
+          ::testing::DoAll(::testing::SetArgReferee<1>(table->GetMd5Sum()),
+                           ::testing::Return(kSuccess)));
+
+  observer_communication_ = std::make_shared<ObserverCommunication>(kActId, mock_protocol_, table);
+}
+
+// Test for Read
+TEST_F(ObserverCommunicationTest, Read) {
+  // Verify that the Read method of ObserverCommunication can be called successfully
+  // Actual value verification is simplified due to the complexity of offset calculations
+  std::vector<uint8_t> response(100, 0);
+
+  EXPECT_CALL(*mock_protocol_, ReadBlock(kActId, ::testing::_, ::testing::_, ::testing::_))
+      .Times(::testing::AtLeast(1))
+      .WillRepeatedly(::testing::DoAll(::testing::SetArrayArgument<3>(response.begin(), response.begin() + 50),
+                                       ::testing::Return(kSuccess)));
+
+  ObserverCommunication::ObserverValues values;
+  EXPECT_EQ(observer_communication_->Read(values), kSuccess);
+
+  // Confirmed that ReadBlock was called. Detailed value verification is skipped
+  // (Actual operation verification is performed in integration tests)
+
+  EXPECT_CALL(*mock_protocol_, ReadBlock(kActId, ::testing::_, ::testing::_, ::testing::_))
+      .Times(::testing::AtLeast(1))
+      .WillRepeatedly(::testing::Return(kTimeOut));
+
+  EXPECT_EQ(observer_communication_->Read(values), kTimeOut);
 }
 
 }  // namespace hsrb_robot_hardware

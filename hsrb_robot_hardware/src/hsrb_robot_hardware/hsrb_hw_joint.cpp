@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2024 TOYOTA MOTOR CORPORATION
+Copyright (c) 2026 TOYOTA MOTOR CORPORATION
 All rights reserved.
 Redistribution and use in source and binary forms, with or without
 modification, are permitted (subject to the limitations in the disclaimer
@@ -27,7 +27,10 @@ DAMAGE.
 */
 #include "hsrb_hw_joint.hpp"
 
+#include <cmath>
+
 #include <algorithm>
+#include <limits>
 #include <utility>
 
 #include <hardware_interface/handle.hpp>
@@ -70,7 +73,7 @@ void ResetCommand(uint8_t drive_mode, JointCommunication::Ptr& comm, JointValues
       comm->GetCurrentPosition(kOutputAxis, act.pos);
       break;
     }
-    // Write 0 to speed in speed mode
+    // In velocity mode, write 0 to the velocity
     case tmc_exxx_servo_motor_protocol::kDriveModeJntVelocity:
     case tmc_exxx_servo_motor_protocol::kDriveModeVelocity: {
       act.vel = 0.0;
@@ -152,7 +155,7 @@ bool ParameterInfo::ReadParameter(boost::system::error_code& error) {
   const auto command_name = comm_->GetCommandName(command_index);
   error = comm_->ReadControlTableItem(command_name, read_value_);
   if (error && error.value() == boost::system::errc::invalid_argument) {
-    // Non-existent parameter specified
+    // A non-existent parameter was specified
     read_has_command_ = 0;
     read_is_success_ = 0;
   } else {
@@ -176,7 +179,7 @@ bool ParameterInfo::WriteParameter(boost::system::error_code& error) {
     error = comm_->WriteControlTableItem(command_name, write_value_, true);
 
     if (error && error.value() == boost::system::errc::invalid_argument) {
-      // Non-existent parameter specified
+      // A non-existent parameter was specified
       write_has_command_ = 0;
       write_is_success_ = 0;
     } else {
@@ -218,7 +221,13 @@ std::vector<hardware_interface::StateInterface> ConnectionError::export_state_in
 
 ActiveJoint::ActiveJoint(const JointCommunication::Ptr& comm,
                          const JointParameters& params)
-    : comm_(comm), params_(params), drive_mode_(0), drive_mode_out_(0.0), command_drive_mode_(-1.0) {
+    : comm_(comm),
+      params_(params),
+      drive_mode_(0),
+      drive_mode_out_(0.0),
+      command_drive_mode_(-1.0),
+      command_current_(0.0),
+      reset_zero_position_(std::numeric_limits<double>::quiet_NaN()) {
   jnt_curr_ = std::make_shared<JointValues>(params.joint_name);
   act_curr_ = std::make_shared<JointValues>(params.joint_name);
   curr_transmission_ = ConfigureTransmission(
@@ -264,7 +273,11 @@ std::vector<hardware_interface::CommandInterface> ActiveJoint::export_command_in
   command_interfaces.emplace_back(jnt_cmd_->GeneratePositionHandle<hardware_interface::CommandInterface>());
   command_interfaces.emplace_back(jnt_cmd_->GenerateVelocityHandle<hardware_interface::CommandInterface>());
   command_interfaces.emplace_back(
+      hardware_interface::CommandInterface(params_.joint_name, "command_current", &command_current_));
+  command_interfaces.emplace_back(
       hardware_interface::CommandInterface(params_.joint_name, "command_drive_mode", &command_drive_mode_));
+  command_interfaces.emplace_back(
+      hardware_interface::CommandInterface(params_.joint_name, "reset_zero_position", &reset_zero_position_));
 
   auto param_interfaces = param_info_->export_command_interfaces(params_.joint_name);
   std::move(param_interfaces.begin(), param_interfaces.end(), std::back_inserter(command_interfaces));
@@ -278,24 +291,28 @@ void ActiveJoint::start() {
   drive_mode_ = params_.default_drive_mode;
   drive_mode_out_ = static_cast<double>(drive_mode_);
   comm_->ResetDriveMode(drive_mode_);
+  command_current_ = 0.0;
+  reset_zero_position_ = std::numeric_limits<double>::quiet_NaN();
 
   comm_->ResetVelocityLimit(params_.velocity_limit);
   ResetCommand(drive_mode_, comm_, *act_cmd_, *cmd_transmission_);
   if (params_.IsZeroReset()) {
-    // Zero reset the wheel axle angle at startup
+    // Zero reset the wheel axle angle during startup
     comm_->ResetPosition();
   }
 }
 
 void ActiveJoint::stop() {
   ResetCommand(drive_mode_, comm_, *act_cmd_, *cmd_transmission_);
+  command_current_ = 0.0;
+  reset_zero_position_ = std::numeric_limits<double>::quiet_NaN();
 }
 
 void ActiveJoint::read() {
   JointCommunication::ReadValues values;
   boost::system::error_code error = comm_->Read(values);
   UpdateErrorStatus(error);
-  // Do not update the current value when a system error occurs as the value cannot be read
+  // Do not update the current value if a system error occurs, as the value cannot be read
   if (error && error.category() == boost::system::system_category()) {
     return;
   }
@@ -331,8 +348,8 @@ void ActiveJoint::read() {
 
   curr_transmission_->actuator_to_joint();
 
-  // Process to prevent the robot from continuing to move when the controller is unloaded
-  // Since the real-time loop proceeds in the order of Read -> update -> Write, reset at the end of Read
+  // Prevent the robot from continuing to move when the controller is unloaded
+  // Since the real-time loop processes in the order of Read -> Update -> Write, reset at the end of Read
   jnt_cmd_->vel = 0.0;
   diag_info_->ExportStatus();
 }
@@ -366,6 +383,10 @@ void ActiveJoint::write() {
       error = comm_->WriteCommandPosition(act_cmd_->pos);
       break;
     }
+    case tmc_exxx_servo_motor_protocol::kDriveModeCurrent: {
+      error = comm_->WriteCommandCurrent(command_current_);
+      break;
+    }
     default: {
       break;
     }
@@ -377,6 +398,12 @@ void ActiveJoint::write() {
   if (command_drive_mode >= 0) {
     UpdateErrorStatus(comm_->SetDriveMode(static_cast<uint8_t>(command_drive_mode)));
     command_drive_mode_ = -1.0;
+  }
+
+  // Zero reset
+  if (!std::isnan(reset_zero_position_)) {
+    UpdateErrorStatus(comm_->ResetZeroPosition(reset_zero_position_));
+    reset_zero_position_ = std::numeric_limits<double>::quiet_NaN();
   }
 }
 
@@ -463,7 +490,7 @@ void GripperActiveJoint::read() {
   GripperCommunication::GripperValues values;
   boost::system::error_code error = gripper_comm_->Read(values);
   UpdateErrorStatus(error);
-  // Do not update the current value when a system error occurs as the value cannot be read
+  // Do not update the current value if a system error occurs, as the value cannot be read
   if (error && error.category() == boost::system::system_category()) {
     return;
   }
@@ -515,8 +542,8 @@ void GripperActiveJoint::write() {
 
   switch (drive_mode_) {
     case tmc_exxx_servo_motor_protocol::kDriveModeHandGrasp: {
-      // When the grip flag is not set,
-      // Process only when there is a flag set request
+      // When the gripping flag is not set,
+      // Process only when a flag set request is made
       if (grasping_flag_cmd_.Get() && !grasping_flag_curr_.Get()) {
         error = gripper_comm_->WriteGraspingFlag(true);
       }
@@ -547,4 +574,61 @@ void GripperActiveJoint::write() {
     command_drive_mode_ = -1.0;
   }
 }
+
+GripperObserverJoint::GripperObserverJoint(const ObserverCommunication::Ptr& comm,
+                                           const JointParameters& params)
+    : ActiveJoint(comm, params), observer_comm_(comm) {}
+
+std::vector<hardware_interface::StateInterface> GripperObserverJoint::export_state_interfaces() {
+  auto state_interfaces = ActiveJoint::export_state_interfaces();
+  state_interfaces.emplace_back(
+      hardware_interface::StateInterface(params_.joint_name, "present_dob", &present_dob_));
+  state_interfaces.emplace_back(
+      hardware_interface::StateInterface(params_.joint_name, "present_rtob", &present_rtob_));
+  return state_interfaces;
+}
+
+void GripperObserverJoint::start() {
+  ActiveJoint::start();
+
+  present_dob_ = 0.0;
+  present_rtob_ = 0.0;
+}
+
+void GripperObserverJoint::read() {
+  ObserverCommunication::ObserverValues values;
+  boost::system::error_code error = observer_comm_->Read(values);
+  UpdateErrorStatus(error);
+  // Do not update the current value if a system error occurs, as the value cannot be read
+  if (error && error.category() == boost::system::system_category()) {
+    return;
+  }
+
+  bool result = param_info_->ReadParameter(error);
+  if (result) {
+    if (error && error.value() != boost::system::errc::invalid_argument) {
+      UpdateErrorStatus(error);
+    }
+  }
+
+  drive_mode_ = static_cast<uint8_t>(values.drive_mode);
+  drive_mode_out_ = static_cast<double>(drive_mode_);
+
+  act_curr_->pos = values.motor_outaxis_position;
+  act_curr_->vel = values.motor_outaxis_velocity;
+  act_curr_->eff = values.current / params_.motor_to_joint_gear_ratio * params_.torque_constant;
+  curr_transmission_->actuator_to_joint();
+
+  // Read values of DOB and RTOB, sent with uNm
+  // ToDo(Kagi): Due to memory constraints, the following variable name is temporarily used. Since this variable is being used, the uNm->Nm conversion is performed internally
+  present_dob_ = static_cast<double>(values.dob);
+  present_rtob_ = static_cast<double>(values.rtob);
+
+  // Prevent the robot from continuing to move when the controller is unloaded
+  // Since the real-time loop processes in the order of Read -> Update -> Write, reset at the end of Read
+  jnt_cmd_->vel = 0.0;
+  diag_info_->temperature = values.temperature;
+  diag_info_->ExportStatus();
+}
+
 }  // namespace hsrb_robot_hardware

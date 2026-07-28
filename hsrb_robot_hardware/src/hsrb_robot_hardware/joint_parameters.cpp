@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2024 TOYOTA MOTOR CORPORATION
+Copyright (c) 2026 TOYOTA MOTOR CORPORATION
 All rights reserved.
 Redistribution and use in source and binary forms, with or without
 modification, are permitted (subject to the limitations in the disclaimer
@@ -106,7 +106,7 @@ bool JointParameters::IsActiveJoint() const {
 }
 
 bool JointParameters::IsZeroReset() const {
-  // In the case of Wheel, the angle of the wheel axis is zero-reset during startup
+  // For wheels, reset the wheel axis angle to zero during startup
   return control_type == "Wheel";
 }
 
