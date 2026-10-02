@@ -7,10 +7,6 @@ Changelog for package hsrb_robot_hardware
 * Migration to ROS2 jazzy
 * Contributors: Katsushi Fukuoka, Shigeo Tsuduki, Tomohiro Ono, masahiro_kagi, Ryu Nishimori, Keisuke Takeshita, Hiroaki Yaguchi
 
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-Changelog for package hsrb_robot_hardware
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
 2.2.0 (2025-12-04)
 -------------------
 * Revert "Add LimitJointVelocityCommand"
@@ -33,4 +29,3 @@ Changelog for package hsrb_robot_hardware
 -------------------
 * Initial release
 * Contributors: Akiyoshi Ochiai, Keisuke Takeshita, Koji Terada, Masayuki Masuda, Tamaki Nishino, Yoshimi Iyoda, Yusuke Ota, Yutaka Takaoka
-
